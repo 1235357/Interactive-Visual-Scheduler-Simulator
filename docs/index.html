@@ -3,59 +3,79 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Process Scheduling Simulator - CPS 3250</title>
-    <meta name="description" content="Interactive visual simulator for CPU scheduling algorithms">
+    <meta name="color-scheme" content="light">
+    <meta name="theme-color" content="#fafaf8">
+    <title>Process &amp; Cloud Scheduler Lab — Zhentong (Tony) Ye</title>
+    <meta name="description" content="Interactive visual simulator for CPU scheduling algorithms (FCFS, SJF, SRTF, Priority, HRRN, Round Robin) and HEFT heterogeneous DAG cloud scheduling.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style_new.css">
 </head>
 <body>
-    <!-- Navigation Bar -->
-    <nav class="navbar">
-        <div class="nav-brand">
-            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="2" y="3" width="20" height="14" rx="2"/>
-                <line x1="8" y1="21" x2="16" y2="21"/>
-                <line x1="12" y1="17" x2="12" y2="21"/>
-            </svg>
-            <div>
-                <h1>Process Scheduling Simulator</h1>
-                <p class="nav-subtitle">CPS 3250 - Operating Systems</p>
+    <!-- Unified Portfolio Ecosystem Masthead -->
+    <nav class="navbar" aria-label="Primary lab and portfolio navigation">
+        <div class="navbar-inner">
+            <div class="nav-brand">
+                <div class="masthead-signature">
+                    <a class="masthead-home" href="https://1235357.github.io/" target="_top">Zhentong (Tony) Ye</a>
+                    <span class="masthead-sep" aria-hidden="true">/</span>
+                    <h1 class="masthead-lab">Process &amp; Cloud Scheduler Lab</h1>
+                </div>
+                <p class="nav-subtitle">Interactive CPU &amp; Cloud Task-Graph Scheduling Simulator</p>
             </div>
-        </div>
-        <div class="nav-actions">
-            <button id="btn-help" onclick="showHelp()" class="btn-icon" title="Help & Tutorial">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <circle cx="12" cy="12" r="10"/>
-                    <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
-                    <line x1="12" y1="17" x2="12.01" y2="17"/>
-                </svg>
-            </button>
-            <button id="btn-teaching-mode" onclick="startTeachingMode()" class="btn-primary">Teaching Mode</button>
+            <div class="nav-right">
+                <div class="ecosystem-links" aria-label="Portfolio ecosystem links">
+                    <a href="https://1235357.github.io/" target="_top">← Portfolio</a>
+                    <a href="https://1235357.github.io/#universe" target="_blank" rel="noopener noreferrer">3D Universe ↗</a>
+                    <a href="https://1235357.github.io/agent-delivery-handbook/notes/" target="_blank" rel="noopener noreferrer">Engineering Notes ↗</a>
+                    <a href="https://github.com/1235357/Interactive-Visual-Scheduler-Simulator" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+                </div>
+                <div class="nav-actions">
+                    <button id="btn-help" onclick="showHelp()" class="btn-icon" title="Help &amp; Tutorial" aria-label="Help and Tutorial" type="button">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10"/>
+                            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
+                            <line x1="12" y1="17" x2="12.01" y2="17"/>
+                        </svg>
+                        <span>Help</span>
+                    </button>
+                    <button id="btn-teaching-mode" onclick="startTeachingMode()" class="btn-primary" type="button">Teaching Mode</button>
+                </div>
+            </div>
         </div>
     </nav>
 
+    <!-- Plain-English Lab Overview -->
+    <section class="lab-intro-banner" aria-label="Simulator overview">
+        <div class="lab-intro-inner">
+            <p class="lab-intro-text">Compare how CPU schedulers (FCFS, Shortest Job First, SRTF, Round Robin, Priority, HRRN) and cloud task-graph scheduling (HEFT) order competing workloads: load a preset or add your own tasks to watch waiting time and turnaround change live.</p>
+        </div>
+    </section>
+
     <!-- Tab Navigation -->
     <div class="tabs-container">
-        <div class="tabs-nav">
-            <button class="tab-btn active" data-tab="setup" onclick="switchTab('setup')">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <div class="tabs-nav" role="tablist" aria-label="Simulator sections">
+            <button class="tab-btn active" data-tab="setup" onclick="switchTab('setup')" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                     <path d="M12 5v14M5 12h14"/>
                 </svg>
                 Setup
             </button>
-            <button class="tab-btn" data-tab="simulate" onclick="switchTab('simulate')">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <button class="tab-btn" data-tab="simulate" onclick="switchTab('simulate')" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                     <polygon points="5 3 19 12 5 21 5 3"/>
                 </svg>
                 Simulate
             </button>
-            <button class="tab-btn" data-tab="compare" onclick="switchTab('compare')">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <button class="tab-btn" data-tab="compare" onclick="switchTab('compare')" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                     <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
                 </svg>
                 Compare
             </button>
-            <button class="tab-btn" data-tab="heft" onclick="switchTab('heft')">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <button class="tab-btn" data-tab="heft" onclick="switchTab('heft')" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                     <circle cx="12" cy="5" r="3"/>
                     <circle cx="12" cy="19" r="3"/>
                     <circle cx="5" cy="12" r="3"/>
@@ -100,22 +120,22 @@
                         </div>
                     </div>
                     <div class="button-group">
-                        <button onclick="addProcess()" class="btn-primary">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <button onclick="addProcess()" class="btn-primary" type="button">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                                 <path d="M12 5v14M5 12h14"/>
                             </svg>
                             Add Process
                         </button>
-                        <button onclick="loadExample('basic')" class="btn-secondary">Basic Example</button>
-                        <button onclick="loadExample('cpu-heavy')" class="btn-secondary">CPU-Heavy Example</button>
-                        <button onclick="loadExample('bursty')" class="btn-secondary">Bursty Arrivals Example</button>
-                        <button onclick="loadExample('priority')" class="btn-secondary">Priority Example</button>
-                        <button onclick="clearProcesses()" class="btn-secondary">Clear All</button>
+                        <button onclick="loadExample('basic')" class="btn-secondary" type="button">Basic Example</button>
+                        <button onclick="loadExample('cpu-heavy')" class="btn-secondary" type="button">CPU-Heavy Example</button>
+                        <button onclick="loadExample('bursty')" class="btn-secondary" type="button">Bursty Arrivals Example</button>
+                        <button onclick="loadExample('priority')" class="btn-secondary" type="button">Priority Example</button>
+                        <button onclick="clearProcesses()" class="btn-secondary" type="button">Clear All</button>
                     </div>
                 </section>
 
                 <section class="card card-elevated">
-                    <div class="card-header">
+                    <div class="card-header card-header-inline">
                         <h2>Process List</h2>
                         <span class="badge" id="process-count">0 processes</span>
                     </div>
@@ -133,7 +153,7 @@
                             <tbody></tbody>
                         </table>
                         <div id="empty-state" class="empty-state">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                                 <rect x="3" y="3" width="18" height="18" rx="2"/>
                                 <line x1="9" y1="9" x2="15" y2="15"/>
                                 <line x1="15" y1="9" x2="9" y2="15"/>
@@ -153,7 +173,7 @@
                         <div class="algo-card" data-algo="fcfs">
                             <input type="radio" id="algo-fcfs" name="algo" value="fcfs" onclick="onAlgoChange('fcfs')">
                             <label for="algo-fcfs">
-                                <div class="algo-icon">📋</div>
+                                <div class="algo-icon" aria-hidden="true">01</div>
                                 <h3>FCFS</h3>
                                 <p>First-Come First-Served</p>
                             </label>
@@ -161,7 +181,7 @@
                         <div class="algo-card" data-algo="sjf">
                             <input type="radio" id="algo-sjf" name="algo" value="sjf" onclick="onAlgoChange('sjf')">
                             <label for="algo-sjf">
-                                <div class="algo-icon">⚡</div>
+                                <div class="algo-icon" aria-hidden="true">02</div>
                                 <h3>SJF</h3>
                                 <p>Shortest Job First</p>
                             </label>
@@ -169,7 +189,7 @@
                         <div class="algo-card" data-algo="srtf">
                             <input type="radio" id="algo-srtf" name="algo" value="srtf" onclick="onAlgoChange('srtf')">
                             <label for="algo-srtf">
-                                <div class="algo-icon">⏱️</div>
+                                <div class="algo-icon" aria-hidden="true">03</div>
                                 <h3>SRTF</h3>
                                 <p>Shortest Remaining Time</p>
                             </label>
@@ -177,7 +197,7 @@
                         <div class="algo-card" data-algo="priority">
                             <input type="radio" id="algo-priority" name="algo" value="priority" onclick="onAlgoChange('priority')">
                             <label for="algo-priority">
-                                <div class="algo-icon">🎯</div>
+                                <div class="algo-icon" aria-hidden="true">04</div>
                                 <h3>Priority</h3>
                                 <p>Priority Scheduling</p>
                             </label>
@@ -185,7 +205,7 @@
                         <div class="algo-card" data-algo="hrrn">
                             <input type="radio" id="algo-hrrn" name="algo" value="hrrn" onclick="onAlgoChange('hrrn')">
                             <label for="algo-hrrn">
-                                <div class="algo-icon">📊</div>
+                                <div class="algo-icon" aria-hidden="true">05</div>
                                 <h3>HRRN</h3>
                                 <p>Highest Response Ratio</p>
                             </label>
@@ -193,7 +213,7 @@
                         <div class="algo-card" data-algo="rr">
                             <input type="radio" id="algo-rr" name="algo" value="rr" onclick="onAlgoChange('rr')">
                             <label for="algo-rr">
-                                <div class="algo-icon">🔄</div>
+                                <div class="algo-icon" aria-hidden="true">06</div>
                                 <h3>Round Robin</h3>
                                 <p>Time-Slice Rotation</p>
                             </label>
@@ -204,7 +224,7 @@
                         <input id="quantum" type="number" min="1" value="2" class="input-field" oninput="onQuantumChange()">
                     </div>
                     <div id="algo-description" class="algo-description"></div>
-                    <button onclick="proceedToSimulation()" class="btn-primary btn-large">
+                    <button onclick="proceedToSimulation()" class="btn-primary btn-large" type="button">
                         Proceed to Simulation →
                     </button>
                 </section>
@@ -223,26 +243,26 @@
                         </div>
                     </div>
                     <div class="controls-grid">
-                        <button id="btn-play" onclick="playSimulation()" class="control-btn">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <button id="btn-play" onclick="playSimulation()" class="control-btn" type="button">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                                 <polygon points="5 3 19 12 5 21 5 3"/>
                             </svg>
                             Play
                         </button>
-                        <button id="btn-pause" onclick="pauseSimulation()" class="control-btn">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <button id="btn-pause" onclick="pauseSimulation()" class="control-btn" type="button">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                                 <rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>
                             </svg>
                             Pause
                         </button>
-                        <button id="btn-step" onclick="stepSimulation()" class="control-btn">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <button id="btn-step" onclick="stepSimulation()" class="control-btn" type="button">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                                 <polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/>
                             </svg>
                             Step
                         </button>
-                        <button id="btn-reset" onclick="resetSimulation()" class="control-btn">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <button id="btn-reset" onclick="resetSimulation()" class="control-btn" type="button">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                                 <polyline points="1 4 1 10 7 10"/><polyline points="23 20 23 14 17 14"/>
                                 <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/>
                             </svg>
@@ -262,7 +282,7 @@
 
                 <section class="card card-elevated">
                     <div class="card-header">
-                        <h2>CPU & Ready Queue</h2>
+                        <h2>CPU &amp; Ready Queue</h2>
                     </div>
                     <div class="cpu-queue-container">
                         <div class="cpu-visualization">
@@ -282,8 +302,8 @@
                     <div class="card-header">
                         <h2>Gantt Chart</h2>
                         <div class="card-actions">
-                            <button onclick="resetGanttFit()" class="btn-icon" title="Reset to Fit">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <button onclick="resetGanttFit()" class="btn-icon btn-icon-surface" title="Reset to Fit" aria-label="Reset Gantt zoom to fit" type="button">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                                     <rect x="3" y="3" width="18" height="18" rx="2"/>
                                     <polyline points="9 3 3 3 3 9"/>
                                     <polyline points="15 3 21 3 21 9"/>
@@ -291,14 +311,14 @@
                                     <polyline points="15 21 21 21 21 15"/>
                                 </svg>
                             </button>
-                            <button onclick="zoomGantt('in')" class="btn-icon" title="Zoom In">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <button onclick="zoomGantt('in')" class="btn-icon btn-icon-surface" title="Zoom In" aria-label="Zoom in Gantt chart" type="button">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                                     <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
                                     <line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/>
                                 </svg>
                             </button>
-                            <button onclick="zoomGantt('out')" class="btn-icon" title="Zoom Out">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <button onclick="zoomGantt('out')" class="btn-icon btn-icon-surface" title="Zoom Out" aria-label="Zoom out Gantt chart" type="button">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                                     <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
                                     <line x1="8" y1="11" x2="14" y2="11"/>
                                 </svg>
@@ -316,7 +336,7 @@
                     </div>
                     <div id="step-explanation" class="explanation-content">
                         <div class="welcome-message">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                                 <circle cx="12" cy="12" r="10"/>
                                 <path d="M12 16v-4M12 8h.01"/>
                             </svg>
@@ -361,8 +381,8 @@
                     <h2>Algorithm Comparison</h2>
                     <p class="card-subtitle">Compare all algorithms side-by-side with the same process set</p>
                 </div>
-                <button onclick="runComparison()" class="btn-primary btn-large">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <button onclick="runComparison()" class="btn-primary btn-large" type="button">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                         <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
                     </svg>
                     Run Comparison
@@ -393,11 +413,11 @@
                         <p class="card-subtitle">Heterogeneous Earliest Finish Time for DAG task scheduling</p>
                     </div>
                     <div class="button-group">
-                        <button onclick="runHeftExample()" class="btn-primary">Run HEFT Example</button>
-                        <button onclick="runHeftCustom()" class="btn-secondary">Use Custom DAG</button>
-                        <button onclick="heftNextStep()" class="btn-secondary">Next Step</button>
+                        <button onclick="runHeftExample()" class="btn-primary" type="button">Run HEFT Example</button>
+                        <button onclick="runHeftCustom()" class="btn-secondary" type="button">Use Custom DAG</button>
+                        <button onclick="heftNextStep()" class="btn-secondary" type="button">Next Step</button>
                     </div>
-                    <div class="form-group">
+                    <div class="form-group" style="margin-top: 16px;">
                         <label for="heft-dag-input">Custom DAG Definition (format: TaskID Weight Parent1,Parent2...)</label>
                         <textarea id="heft-dag-input" class="input-field" placeholder="T1 10&#10;T2 18 T1&#10;T3 12 T1&#10;T4 14 T2,T3&#10;T5 10 T3&#10;T6 8 T4,T5"></textarea>
                     </div>
@@ -440,12 +460,28 @@
         </div>
     </main>
 
+    <!-- Planetary Return Footer -->
+    <footer class="planetary-footer">
+        <div class="planetary-footer-inner">
+            <div class="footer-identity">
+                <strong>Zhentong (Tony) Ye</strong>
+                <span>· Process &amp; Cloud Scheduler Lab · CPS 3250</span>
+            </div>
+            <div class="footer-links">
+                <a href="https://1235357.github.io/" target="_top">← Portfolio</a>
+                <a href="https://1235357.github.io/#universe" target="_blank" rel="noopener noreferrer">3D Universe ↗</a>
+                <a href="https://1235357.github.io/agent-delivery-handbook/notes/" target="_blank" rel="noopener noreferrer">Engineering Notes ↗</a>
+                <a href="https://github.com/1235357/Interactive-Visual-Scheduler-Simulator" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+            </div>
+        </div>
+    </footer>
+
     <!-- Help Modal -->
-    <div id="help-modal" class="modal">
+    <div id="help-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
         <div class="modal-content">
             <div class="modal-header">
-                <h2>How to Use This Simulator</h2>
-                <button onclick="closeHelp()" class="modal-close">&times;</button>
+                <h2 id="help-modal-title">How to Use This Simulator</h2>
+                <button onclick="closeHelp()" class="modal-close" aria-label="Close help modal" type="button">&times;</button>
             </div>
             <div class="modal-body">
                 <div class="help-section">

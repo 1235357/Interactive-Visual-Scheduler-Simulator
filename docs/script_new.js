@@ -80,15 +80,14 @@ let teachingFocusTimer = null;
 // =============================
 
 const PROCESS_COLORS = [
-	"#60a5fa", "#f87171", "#34d399", "#fbbf24",
-	"#a78bfa", "#f97316", "#2dd4bf", "#facc15",
-	"#fb7185", "#22c55e"
+	"#002fa7", "#9e3b28", "#155e4a",
+	"#7d5612", "#1d4996", "#334268"
 ];
 
 const processColorCache = {};
 
 function getColorForProcess(name) {
-	if (!name) return "#9ca3af";
+	if (!name) return "#495163";
 	if (processColorCache[name]) return processColorCache[name];
 	const index = Object.keys(processColorCache).length % PROCESS_COLORS.length;
 	const color = PROCESS_COLORS[index];
@@ -1294,7 +1293,7 @@ function renderCpuAndQueue(step) {
 	queueContent.innerHTML = "";
 	if (!step.ready || step.ready.length === 0) {
 		const emptyMsg = document.createElement("div");
-		emptyMsg.style.color = "#9ca3af";
+		emptyMsg.style.color = "#555b68";
 		emptyMsg.style.fontSize = "13px";
 		emptyMsg.textContent = "Queue is empty";
 		queueContent.appendChild(emptyMsg);
@@ -2320,7 +2319,7 @@ function renderHeftGraph(result) {
 	marker.setAttribute("orient", "auto");
 	const markerPath = document.createElementNS(svgNS, "path");
 	markerPath.setAttribute("d", "M0,0 L6,3 L0,6 Z");
-	markerPath.setAttribute("fill", "#9ca3af");
+	markerPath.setAttribute("fill", "#555b68");
 	marker.appendChild(markerPath);
 	defs.appendChild(marker);
 	svg.appendChild(defs);
