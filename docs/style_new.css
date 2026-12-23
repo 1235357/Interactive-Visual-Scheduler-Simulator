@@ -1905,6 +1905,10 @@ button:disabled {
 }
 
 @media (max-width: 480px) {
+   .form-grid > .form-group:first-child {
+      grid-column: 1 / -1;
+   }
+
    .nav-actions {
       width: 100%;
    }
