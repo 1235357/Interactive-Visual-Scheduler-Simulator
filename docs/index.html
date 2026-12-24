@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="light">
     <meta name="theme-color" content="#fbfaf8">
     <title>Process &amp; Cloud Scheduler Lab — Zhentong (Tony) Ye</title>
-    <script>(function(){try{var p=new URLSearchParams(location.search);if(p.get("embed")==="1"||p.get("present")==="1"){document.documentElement.classList.add("embed-mode");}}catch(e){}})();</script>
+    <script>(function(){try{var p=new URLSearchParams(location.search);if(p.get("embed")==="1"||p.get("present")==="1"){document.documentElement.classList.add("embed-mode");}if(localStorage.getItem("sunlit-paper-variant")==="forest"){document.documentElement.setAttribute("data-paper","forest");}}catch(e){}})();</script>
     <meta name="description" content="Interactive visual simulator for CPU scheduling algorithms (FCFS, SJF, SRTF, Priority, HRRN, Round Robin) and HEFT heterogeneous DAG cloud scheduling.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -21,7 +21,7 @@
                 <div class="masthead-signature">
                     <a class="masthead-home" href="https://1235357.github.io/" target="_top">Zhentong (Tony) Ye</a>
                     <span class="masthead-sep" aria-hidden="true">/</span>
-                    <h1 class="masthead-lab">Process &amp; Cloud Scheduler Lab</h1>
+                    <span class="masthead-lab">Process &amp; Cloud Scheduler Lab</span>
                 </div>
                 <p class="nav-subtitle">Interactive CPU &amp; Cloud Task-Graph Scheduling Simulator</p>
             </div>
@@ -32,6 +32,7 @@
                     <a href="https://1235357.github.io/#universe" target="_blank" rel="noopener noreferrer">3D Universe ↗</a>
                     <a href="https://github.com/1235357/Interactive-Visual-Scheduler-Simulator" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
                     <a class="nav-portfolio" href="https://1235357.github.io/" target="_top">Portfolio →</a>
+                    <button type="button" class="paper-variant-btn" id="paper-variant-btn" aria-label="Switch paper ink between Sunlit Klein and Forest Ink" aria-pressed="false" title="Paper ink: Sunlit · Klein / Forest"><span class="paper-swatch-dot" aria-hidden="true"></span><span class="paper-swatch-label">Klein</span></button>
                 </div>
                 <div class="nav-actions">
                     <button id="btn-help" onclick="showHelp()" class="btn-icon" title="Help &amp; Tutorial" aria-label="Help and Tutorial" type="button">
@@ -51,6 +52,7 @@
     <!-- Plain-English Lab Overview -->
     <section class="lab-intro-banner" aria-label="Simulator overview">
         <div class="lab-intro-inner">
+            <h1 class="lab-hero-title">Process &amp; Cloud <em class="brush-accent">Scheduler Lab<svg class="brush-underline" viewBox="0 0 290 20" preserveAspectRatio="none" aria-hidden="true"><path d="M3 15Q131 -4 286 7 M46 16Q185 2 264 11"/></svg></em></h1>
             <p class="lab-intro-text">Compare how CPU schedulers (FCFS, Shortest Job First, SRTF, Round Robin, Priority, HRRN) and cloud task-graph scheduling (HEFT) order competing workloads: load a preset or add your own tasks to watch waiting time and turnaround change live.</p>
         </div>
     </section>
@@ -518,6 +520,37 @@
         </div>
     </div>
 
+    <script>
+        (function() {
+            var KEY = 'sunlit-paper-variant';
+            var btn = document.getElementById('paper-variant-btn');
+            function applyPaper(variant) {
+                var isForest = variant === 'forest';
+                if (isForest) document.documentElement.setAttribute('data-paper', 'forest');
+                else document.documentElement.removeAttribute('data-paper');
+                if (btn) {
+                    btn.setAttribute('aria-pressed', isForest ? 'true' : 'false');
+                    var lbl = btn.querySelector('.paper-swatch-label');
+                    if (lbl) lbl.textContent = isForest ? 'Forest' : 'Klein';
+                }
+            }
+            try {
+                applyPaper(localStorage.getItem(KEY) === 'forest' ? 'forest' : 'klein');
+            } catch (e) {
+                applyPaper('klein');
+            }
+            if (btn) {
+                btn.addEventListener('click', function() {
+                    var next = document.documentElement.getAttribute('data-paper') === 'forest' ? 'klein' : 'forest';
+                    try { localStorage.setItem(KEY, next); } catch (e) {}
+                    applyPaper(next);
+                });
+            }
+            window.addEventListener('storage', function(ev) {
+                if (ev.key === KEY) applyPaper(ev.newValue === 'forest' ? 'forest' : 'klein');
+            });
+        })();
+    </script>
     <script src="script_new.js"></script>
 </body>
 </html>

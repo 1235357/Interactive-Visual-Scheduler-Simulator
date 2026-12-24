@@ -89,6 +89,35 @@
    --process-6: #334268;
 }
 
+html[data-paper="forest"] {
+   color-scheme: light;
+   --sheet: #f8f9f5;
+   --paper: #f8f9f5;
+   --elevated: #ffffff;
+   --surface: #f3f6f0;
+   --surface-2: #eff3ec;
+   --ink: #18261d;
+   --body: #223529;
+   --gray: #5b6d62;
+   --muted: #5b6d62;
+   --blue: #1d3b2a;
+   --accent: #1d3b2a;
+   --blue-deep: #13281c;
+   --blue-wash: #e8efe6;
+   --line: #dce3da;
+   --line-subtle: #e5ece3;
+   --line-strong: #c5d1c3;
+   --primary: #1d3b2a;
+   --primary-dark: #13281c;
+   --card-bg: #ffffff;
+   --text: #18261d;
+   --text-muted: #5b6d62;
+   --text-light: #5b6d62;
+   --border: #dce3da;
+   --border-dark: #c5d1c3;
+   --process-1: #1d3b2a;
+}
+
 /* ============================================
    Reset & Base Styles
    ============================================ */
@@ -253,9 +282,44 @@ html.embed-mode .planetary-footer {
 }
 
 .ecosystem-links a.nav-portfolio,
-.ecosystem-links a:last-child {
+.ecosystem-links a:last-of-type {
    color: var(--blue);
    font-weight: 560;
+}
+
+.paper-variant-btn {
+   display: inline-flex;
+   align-items: center;
+   gap: 0.4rem;
+   min-height: 36px;
+   padding: 0 0.72rem;
+   margin-left: 0.2rem;
+   border-radius: 999px;
+   border: 1px solid var(--line);
+   background: var(--elevated);
+   color: var(--muted);
+   font-family: var(--font-mono);
+   font-size: 0.76rem;
+   font-weight: 500;
+   letter-spacing: 0.02em;
+   cursor: pointer;
+   white-space: nowrap;
+   transition: border-color 180ms var(--ease-out), color 180ms var(--ease-out), background-color 180ms var(--ease-out), transform 140ms var(--ease-out);
+}
+
+.paper-variant-btn:hover {
+   border-color: var(--blue);
+   color: var(--ink);
+   background: var(--blue-wash);
+}
+
+.paper-variant-btn .paper-swatch-dot {
+   width: 0.62rem;
+   height: 0.62rem;
+   border-radius: 50%;
+   background: var(--blue);
+   box-shadow: inset 0 0 0 1px rgba(24, 23, 21, 0.16);
+   flex-shrink: 0;
 }
 
 .ecosystem-links a:active {
@@ -309,7 +373,40 @@ html.embed-mode .planetary-footer {
    max-width: var(--measure);
    width: 100%;
    margin: 0 auto;
-   padding: 12px var(--gutter);
+   padding: 16px var(--gutter) 14px;
+}
+
+.lab-hero-title {
+   font-family: var(--font-display);
+   font-size: clamp(1.5rem, 2.5vw, 1.95rem);
+   font-weight: 560;
+   line-height: 1.18;
+   letter-spacing: -0.022em;
+   color: var(--ink);
+   margin: 0 0 8px 0;
+}
+
+h1 em.brush-accent {
+   font-style: italic;
+   font-weight: 445;
+   color: var(--blue, var(--accent, #002fa7));
+   position: relative;
+   display: inline-block;
+   white-space: nowrap;
+}
+
+h1 em.brush-accent svg {
+   position: absolute;
+   left: -0.02em;
+   bottom: -0.19em;
+   width: 103%;
+   height: 0.18em;
+   overflow: visible;
+   pointer-events: none;
+   fill: none;
+   stroke: currentColor;
+   stroke-width: 2.55;
+   stroke-linecap: round;
 }
 
 .lab-intro-text {
