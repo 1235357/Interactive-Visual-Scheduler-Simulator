@@ -19,11 +19,11 @@ This project is a web-based **Process Scheduling Simulator** designed for the co
 - Automatic **algorithm comparison**
 - A **HEFT / Cloud** tab for DAG scheduling on multiple virtual machines
 
-The entire app is implemented as a static website (HTML + CSS + JavaScript), making it easy to deploy on **GitHub Pages** (`*.github.io`). All state is stored on the client side (via `localStorage`), so the simulator works without any backend server.
+The entire app is implemented as a static website (HTML + CSS + JavaScript), making it easy to deploy on **GitHub Pages** (`*.github.io`). Scheduling runs in the browser. When local storage is available, a refresh restores the workload, selected algorithm and time quantum. The playback position and computed results stay in memory.
 
 In the GitHub repository, the deployable version of the app lives under the `/docs` folder, so that GitHub Pages can serve `docs/index.html` directly.
 
-https://1235357.github.io/Interactive-Visual-Scheduler-Simulator
+[Open the simulator](https://1235357.github.io/Interactive-Visual-Scheduler-Simulator/)
 
 ---
 
@@ -56,11 +56,10 @@ https://1235357.github.io/Interactive-Visual-Scheduler-Simulator
   - Static DAG of tasks mapped onto heterogeneous VMs (different speeds, communication costs)
   - Visual multi-processor Gantt timelines and step-by-step HEFT decisions
 - **State persistence**
-  - Uses `localStorage` (key: `scheduler_simulator_v2`) to remember:
+  - Uses `localStorage` (key: `scheduler-simulator-config-v1`) to remember:
     - Process list
     - Selected algorithm & quantum
-    - Some UI preferences
-  - This means **data survives page refresh** (better than purely temporary state), while still being fully GitHub Pages–friendly.
+  - The saved process fields are name, arrival time, burst time and priority.
 
 ---
 
@@ -74,9 +73,13 @@ The simulator is intentionally designed to look and feel like a modern teaching 
 - **Subtle hover effects** – hovering over bars and chips reveals extra context (time ranges, process identity), reinforcing the mapping between text and visualization.
 - **HEFT highlighting** – in the HEFT/Cloud tab, the current task being explained is highlighted on the multi‑VM timeline so the text explanation and animation are linked.
 
-All animations are implemented purely with **CSS keyframes and transitions** in `style_new.css`, with class names like `fadeIn`, `cpuPulse`, `ganttAppear`, and `ganttPulse`. There is no heavy JS animation library, which keeps the site lightweight and GitHub Pages‑friendly.
+JavaScript schedules the playback steps and updates the display. CSS keyframes and transitions in `docs/style_new.css` animate the changes. There is no heavy JS animation library, which keeps the site lightweight and GitHub Pages‑friendly.
 
 ---
+
+## A two-process example
+
+Enter A with arrival 0 and burst 5, then B with arrival 1 and burst 1. Under FCFS, A runs to completion and B waits four time units. Under SRTF, B preempts A at time 1 and completes at time 2. B waits zero units and A waits one. Compare the Gantt charts and the average waiting times of 2 and 0.5.
 
 ## 🧮 Implemented Algorithms
 
@@ -206,8 +209,6 @@ In this repository, the main files are:
   - Teaching mode behavior
 - `README.md` – (This file) project description and usage guide.
 
-If you want to keep a local development copy outside of `/docs`, you can still use `index_new.html`, `style_new.css`, and `script_new.js` at the project root, but the version used by GitHub Pages is the one under `/docs`.
-
 ---
 
 ## 🚀 Running Locally
@@ -217,8 +218,8 @@ Because this is a pure front-end project, you can run it locally without any bac
 1. **Clone the repository**
 
    ```powershell
-   git clone https://github.com/1235357/Interactive-Visual-Scheduler-Simulator.github.io.git
-   cd Interactive-Visual-Scheduler-Simulator.github.io
+   git clone https://github.com/1235357/Interactive-Visual-Scheduler-Simulator.git
+   cd Interactive-Visual-Scheduler-Simulator
    ```
 
 2. **Open the simulator**
@@ -228,7 +229,7 @@ Because this is a pure front-end project, you can run it locally without any bac
 
   ```powershell
   # if you have Node.js
-  npx serve .
+  npx serve docs
   ```
 
    Then open the printed local URL (e.g., `http://localhost:3000`) in your browser.
@@ -252,7 +253,7 @@ To deploy:
 3. After GitHub finishes building, GitHub Pages will serve `docs/index.html` as the site entry point. Your simulator will be available at:
 
    ```text
-   https://1235357.github.io/Interactive-Visual-Scheduler-Simulator.github.io/
+   https://1235357.github.io/Interactive-Visual-Scheduler-Simulator/
    ```
 
 (If the URL or branch name changes, update this section accordingly.)
