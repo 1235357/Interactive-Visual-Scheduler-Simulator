@@ -3049,6 +3049,17 @@ function closeHelp() {
 
 window.addEventListener("load", () => {
 	loadUserConfig();
+	// First visit (nothing saved yet): open with the existing Basic Example
+	// loaded instead of an empty "0 processes" table.
+	let hasSavedConfig = false;
+	try {
+		hasSavedConfig = !!(window.localStorage && window.localStorage.getItem(STORAGE_KEY));
+	} catch (err) {
+		hasSavedConfig = false;
+	}
+	if (!hasSavedConfig && processes.length === 0) {
+		loadExample("basic");
+	}
 	updateProcessTable();
 	updateSimStatus("ready");
 
