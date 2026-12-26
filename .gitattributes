@@ -1,0 +1,4 @@
+# The existing Pages sources are tracked with CRLF line endings.
+docs/*.js   -text diff whitespace=cr-at-eol
+docs/*.css  -text diff whitespace=cr-at-eol
+docs/*.html -text diff whitespace=cr-at-eol

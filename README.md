@@ -23,7 +23,9 @@ The entire app is implemented as a static website (HTML + CSS + JavaScript), mak
 
 In the GitHub repository, the deployable version of the app lives under the `/docs` folder, so that GitHub Pages can serve `docs/index.html` directly.
 
-[Open the simulator](https://1235357.github.io/Interactive-Visual-Scheduler-Simulator/)
+[Open the simulator](https://1235357.github.io/Interactive-Visual-Scheduler-Simulator/). On the Basic Example, switch from **Arrival order** to **Shortest job first**. At time 8, P4 needs six units while P3 needs eight. Running P4 first cuts the mean wait from 5.75 to 5.25 time units. The preview uses your current process list and leaves the playback settings alone. Select **Basic Example** to replace a custom list with the four sample processes.
+
+For local checks, install the test dependency with `npm install --no-save --ignore-scripts --no-package-lock jsdom@26.1.0` and run `node --test tests/scheduler.test.cjs` from the repository root. No dependency is needed to use the published app.
 
 ---
 
@@ -139,10 +141,11 @@ The main UI is defined in `docs/index.html` (for deployment) and styled with `do
 - **Simulation Controls**
   - Play / Pause / Step / Reset buttons
   - Adjustable **animation speed**
-  - Status indicator (Ready / Running / Paused) and current time
+  - Status indicator (Ready / Running / Paused / Finished) and current time
 - **CPU & Ready Queue View**
-  - Large “CPU” box showing current process (or Idle)
-  - Animated ready queue with color-coded process chips
+  - At each dispatch, the first line shows every eligible process. The CPU shows the chosen process and its interval. The ready queue shows who still waits at the start of that interval.
+  - In Round Robin, arrivals up to and including the end of a slice join the queue before the interrupted process returns to the back.
+  - An idle interval ends at the next arrival. One last step shows every completed process without adding time to the chart.
 - **Dynamic Gantt Chart**
   - Horizontal timeline showing colored segments per process
   - Zoom controls for the Gantt chart

@@ -34,9 +34,6 @@ let currentStepIndex = 0;
 let isPlaying = false;
 let playTimer = null;
 let playSpeed = 1;
-// Track whether the latest step advance was triggered by the user
-// clicking the Step button (as opposed to automatic playback).
-let lastStepUserInitiated = false;
 
 // Main CPU Gantt scale & auto-fit flag
 let ganttScale = 24; // pixels per time unit (approximate)
@@ -84,7 +81,7 @@ const PROCESS_COLORS = [
 	"#7d5612", "#1d4996", "#334268"
 ];
 
-const processColorCache = {};
+const processColorCache = Object.create(null);
 
 function getColorForProcess(name) {
 	if (!name) return "#495163";
@@ -126,6 +123,14 @@ function saveUserConfig() {
 	}
 }
 
+// The timeline uses the displayed process name as its identifier and reserves
+// "Idle" for gaps. Keep even older lists with repeated names distinguishable.
+function processLabel(name, used) {
+	let label = name;
+	for (let i = 2; used.has(label) || label === "Idle"; i++) label = name + " (" + i + ")";
+	return label;
+}
+
 function loadUserConfig() {
 	let raw = null;
 	try {
@@ -136,22 +141,28 @@ function loadUserConfig() {
 		console.warn("Failed to read scheduler config", err);
 	}
 	if (!raw) {
-		updateProcessTable();
+		loadExample("basic");
 		return;
 	}
 
 	let data;
 	try {
 		data = JSON.parse(raw);
+		if (!Array.isArray(data?.processes) || data.processes.some(p => typeof p?.name !== "string")) {
+			throw new Error("Expected a list of processes");
+		}
 	} catch (err) {
 		console.warn("Invalid scheduler config JSON", err);
 		updateProcessTable();
 		return;
 	}
 
-	processes = Array.isArray(data.processes)
-		? data.processes.map(p => new Process(p.name, p.arrival, p.burst, p.priority))
-		: [];
+	const used = new Set();
+	processes = data.processes.map((p, index) => {
+		const label = processLabel(p.name.trim() || "P" + (index + 1), used);
+		used.add(label);
+		return new Process(label, p.arrival, p.burst, p.priority);
+	});
 
 	// Rebuild autoProcessCount based on existing names (P1, P2, ...)
 	if (!processes.length) {
@@ -166,19 +177,19 @@ function loadUserConfig() {
 
 	updateProcessTable();
 
+	// Restore quantum for Round Robin
+	if (typeof data.quantum === "number") {
+		const qInput = document.getElementById("quantum");
+		if (qInput) qInput.value = String(data.quantum);
+	}
+
 	// Restore algorithm choice
-	if (data.algo) {
+	if (TEACHING_ALGOS.includes(data.algo)) {
 		const radio = document.querySelector(`input[name='algo'][value='${data.algo}']`);
 		if (radio) {
 			radio.checked = true;
 			onAlgoChange(data.algo);
 		}
-	}
-
-	// Restore quantum for Round Robin
-	if (typeof data.quantum === "number") {
-		const qInput = document.getElementById("quantum");
-		if (qInput) qInput.value = String(data.quantum);
 	}
 }
 
@@ -217,7 +228,85 @@ const ALGO_INFO = {
 // Setup tab helpers (process table & examples)
 // =============================
 
+// Preview uses fresh processes because the schedulers sort and timestamp their inputs.
+// It never changes the algorithm or quantum the reader chose for playback.
+let previewOrder = "fcfs";
+
+function showOrderPreview() {
+	const slots = document.getElementById("order-slots");
+	const wait = document.getElementById("order-wait");
+	const decision = document.getElementById("order-decision");
+	slots.replaceChildren();
+	document.getElementById("order-run").disabled = !processes.length || isTeachingMode;
+	for (const button of document.querySelectorAll("[data-order]")) {
+		button.setAttribute("aria-pressed", String(button.dataset.order === previewOrder));
+		button.disabled = !processes.length;
+	}
+	if (!processes.length) {
+		wait.textContent = "";
+		decision.textContent = "Add a process or load an example to compare the two rules.";
+		return;
+	}
+
+	const fresh = () => processes.map(p => new Process(p.name, p.arrival, p.burst, p.priority));
+	const arrival = fcfs(fresh());
+	const shortest = sjf(fresh());
+	const selected = previewOrder === "sjf" ? shortest : arrival;
+	const firstChange = arrival.gantt.findIndex((slot, i) => slot.process !== shortest.gantt[i]?.process);
+	selected.gantt.forEach((slot, i) => {
+		const item = document.createElement("li");
+		item.textContent = slot.process;
+		const range = document.createElement("span");
+		range.textContent = slot.start + "–" + slot.end;
+		item.append(range);
+		if (i === firstChange) item.className = "first-change";
+		slots.append(item);
+	});
+	const avg = computeSummaryMetrics(selected.metrics).avgWaiting;
+	wait.textContent = "Mean wait " + avg.toFixed(2) + " time units.";
+	if (firstChange === -1) {
+		decision.textContent = "Both rules give the same order for this list.";
+	} else {
+		const chosen = selected.gantt[firstChange];
+		const other = (selected === arrival ? shortest : arrival).gantt[firstChange];
+		decision.textContent = "At time " + chosen.start + ", " + chosen.process + " runs before " + other.process + ".";
+	}
+}
+
+function invalidateResults() {
+	if (isTeachingMode) stopTeachingMode();
+	document.getElementById("compare-results").replaceChildren();
+	document.querySelector("#compare-table tbody").replaceChildren();
+	if (simulation) {
+		pauseSimulation();
+		simulation = null;
+		currentStepIndex = 0;
+		clearTimeout(teachingFocusTimer);
+		for (const id of ["dispatch-options", "queue-content", "gantt", "decision-log", "metric-summary", "step-explanation"]) {
+			document.getElementById(id).replaceChildren();
+		}
+		const cpu = document.getElementById("cpu-content");
+		cpu.classList.remove("running");
+		cpu.textContent = "Idle";
+		document.querySelector(".cpu-label").textContent = "CPU";
+		document.getElementById("current-time").textContent = "0";
+		showMetrics([]);
+	}
+	showPlaybackControls();
+}
+
+function showPlaybackControls() {
+	document.getElementById("sim-title").textContent = simulation ? ALGO_INFO[simulation.algo].title : "Simulation Controls";
+	document.getElementById("choose-workload").hidden = Boolean(simulation);
+	for (const button of document.querySelectorAll("#tab-simulate button")) {
+		button.disabled = !simulation || isTeachingMode;
+	}
+	if (!simulation) document.getElementById("sim-status-text").textContent = "No run yet";
+}
+
 function updateProcessTable() {
+	invalidateResults();
+	showOrderPreview();
 	const tbody = document.querySelector("#process-table tbody");
 	const emptyState = document.getElementById("empty-state");
 	const countSpan = document.getElementById("process-count");
@@ -256,6 +345,7 @@ function updateProcessTable() {
 		const btn = document.createElement("button");
 		btn.className = "btn-secondary";
 		btn.textContent = "Remove";
+		btn.setAttribute("aria-label", "Remove " + p.name);
 		btn.addEventListener("click", () => {
 			processes.splice(index, 1);
 			updateProcessTable();
@@ -301,6 +391,7 @@ function addProcess() {
 		}
 	}
 
+	name = processLabel(name, new Set(processes.map(p => p.name)));
 	const p = new Process(name, arrival, burst, Number.isFinite(priority) ? priority : 0);
 	processes.push(p);
 	updateProcessTable();
@@ -697,11 +788,13 @@ function rr(ps, quantum) {
 			continue;
 		}
 
+		// Preserve FIFO order. New arrivals join ahead of the job whose slice just ended.
+		const dispatchOrder = queue.map(job => job.name);
 		const p = queue.shift();
 		if (p.startTime == null) p.startTime = time;
 
 		const exec = Math.min(quantum, p.remaining);
-		gantt.push({ process: p.name, start: time, end: time + exec });
+		gantt.push({ process: p.name, start: time, end: time + exec, dispatchOrder });
 
 		time += exec;
 		p.remaining -= exec;
@@ -733,18 +826,17 @@ function rr(ps, quantum) {
 // Simulation building & explanations
 // =============================
 
-function runScheduler() {
+function runScheduler(preview = null) {
 	if (processes.length === 0) {
 		alert("Please add at least one process in the Setup tab.");
 		return;
 	}
 
-	const algo = document.querySelector("input[name='algo']:checked");
-	if (!algo) {
+	const selected = preview || document.querySelector("input[name='algo']:checked")?.value;
+	if (!selected) {
 		alert("Please select a scheduling algorithm in the Setup tab.");
 		return;
 	}
-	const selected = algo.value;
 
 	const ps = processes.map(
 		p => new Process(p.name, p.arrival, p.burst, p.priority)
@@ -769,6 +861,7 @@ function runScheduler() {
 	if (!result) return;
 
 	simulation = buildSimulation(ps, result, selected);
+	showPlaybackControls();
 	currentStepIndex = 0;
 	autoFitGantt = true;
 	fitMainGanttToViewport();
@@ -776,82 +869,68 @@ function runScheduler() {
 	renderCurrentStep();
 	updateSimStatus("ready");
 
-	saveUserConfig();
+	if (!preview) saveUserConfig();
+	return true;
 }
 
 function buildSimulation(processList, result, algoKey) {
 	const gantt = [...result.gantt].sort((a, b) => a.start - b.start);
 
-	const processesByName = {};
-	processList.forEach(p => {
-		processesByName[p.name] = p;
-	});
-
-	const executed = {};
-	processList.forEach(p => {
-		executed[p.name] = 0;
-	});
-
+	const executed = Object.create(null);
 	const steps = [];
 	let currentTime = 0;
 
-	for (let i = 0; i < gantt.length; i++) {
-		const slot = gantt[i];
-
-		if (slot.start > currentTime) {
-			const idleStart = currentTime;
-			const idleEnd = slot.start;
-			const state = computeStateAtTime(processList, executed, idleStart);
-			const explanation = createExplanationForStep({
-				isIdle: true,
-				start: idleStart,
-				end: idleEnd,
-				ready: state.ready,
-				completed: state.completed,
-				running: null
-			}, algoKey);
-			steps.push({
-				index: steps.length,
-				start: idleStart,
-				end: idleEnd,
-				processName: "Idle",
-				isIdle: true,
-				ready: state.ready,
-				completed: state.completed,
-				explanation
-			});
-			currentTime = idleEnd;
+	function appendSlot(slot) {
+		// The selector sees every eligible process. The queue shown beside
+		// the CPU is the snapshot immediately AFTER the dispatch at slot.start.
+		const state = computeStateAtTime(processList, executed, slot.start);
+		let candidates = state.candidates;
+		if (slot.dispatchOrder) {
+			const byName = new Map(candidates.map(p => [p.name, p]));
+			candidates = slot.dispatchOrder.map(name => byName.get(name));
 		}
-
-		const stepStart = slot.start;
-		const stepEnd = slot.end;
-		const state = computeStateAtTime(processList, executed, stepStart);
-		const runningProc = processesByName[slot.process] || null;
-		const explanation = createExplanationForStep({
-			isIdle: false,
-			start: stepStart,
-			end: stepEnd,
-			ready: state.ready,
-			completed: state.completed,
-			running: runningProc
-		}, algoKey);
-
-		steps.push({
+		const running = candidates.find(p => p.name === slot.process) || null;
+		const step = {
 			index: steps.length,
-			start: stepStart,
-			end: stepEnd,
+			start: slot.start,
+			end: slot.end,
 			processName: slot.process,
-			isIdle: false,
-			ready: state.ready,
-			completed: state.completed,
-			explanation
-		});
-
-		if (runningProc) {
-			executed[runningProc.name] += (stepEnd - stepStart);
+			isIdle: slot.process === "Idle",
+			candidates,
+			running,
+			ready: candidates.filter(p => p !== running),
+			completed: state.completed
+		};
+		step.explanation = createExplanationForStep(step, algoKey);
+		steps.push(step);
+		if (running) {
+			executed[running.name] = (executed[running.name] || 0) + slot.end - slot.start;
 		}
-		currentTime = stepEnd;
+		currentTime = slot.end;
 	}
+
+	for (const slot of gantt) {
+		if (slot.start > currentTime) {
+			appendSlot({ process: "Idle", start: currentTime, end: slot.start });
+		}
+		appendSlot(slot);
+	}
+
+	// The final boundary has no execution interval, so it gets no Gantt box.
+	const finalState = computeStateAtTime(processList, executed, currentTime);
+	steps.push({
+		index: steps.length,
+		start: currentTime,
+		end: currentTime,
+		processName: null,
+		isIdle: false,
+		finished: true,
+		candidates: [],
+		running: null,
+		ready: [],
+		completed: finalState.completed,
+		explanation: "All processes finished by time " + currentTime + "."
+	});
 
 	const summary = computeSummaryMetrics(result.metrics);
 
@@ -865,7 +944,7 @@ function buildSimulation(processList, result, algoKey) {
 }
 
 function computeStateAtTime(processList, executed, time) {
-	const ready = [];
+	const candidates = [];
 	const completed = [];
 
 	processList.forEach(p => {
@@ -876,7 +955,7 @@ function computeStateAtTime(processList, executed, time) {
 		if (p.finishTime != null && p.finishTime <= time) {
 			completed.push(p.name);
 		} else if (p.arrival <= time && remaining > 0) {
-			ready.push({
+			candidates.push({
 				name: p.name,
 				arrival: p.arrival,
 				burst: p.burst,
@@ -887,17 +966,17 @@ function computeStateAtTime(processList, executed, time) {
 		}
 	});
 
-	return { ready, completed };
+	return { candidates, completed };
+}
+
+function processNameHtml(name) {
+	return name.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
 function createExplanationForStep(step, algoKey) {
-	const { isIdle, start, end, ready, running } = step;
-
-	// Find the state record for the running process inside the ready set,
-	// so we can show its waiting/remaining/burst values in formulas.
-	const runningState = running && Array.isArray(ready)
-		? ready.find(p => p.name === running.name)
-		: null;
+	const { isIdle, start, end } = step;
+	const ready = step.candidates.map(p => ({ ...p, name: processNameHtml(p.name) }));
+	const running = step.running && { ...step.running, name: processNameHtml(step.running.name) };
 
 	const readySummary = ready && ready.length
 		? ready.map(p => `${p.name}(arrival=${p.arrival}, burst=${p.burst}, remaining=${p.remaining}, waiting=${p.waiting})`).join(", ")
@@ -909,7 +988,7 @@ function createExplanationForStep(step, algoKey) {
 				<div class="step-detail">
 					<div class="step-header">⏸️ CPU Idle: Time ${start}–${end}</div>
 					<div class="step-decision">
-						At this time no process has arrived yet, so the CPU stays idle.
+						No unfinished process is ready. The next arrival is at time ${end}.
 					</div>
 				</div>
 			`;
@@ -980,7 +1059,7 @@ function createExplanationForStep(step, algoKey) {
 			if (ready && ready.length) {
 				burstsPart = ready.map(p => `${p.name}: burst = ${p.burst}`).join(", ");
 			}
-			const burstShown = runningState ? runningState.burst : running.burst;
+			const burstShown = running.burst;
 			detailedExplanation = `<strong>${running.name}</strong> has the shortest CPU burst time among the ready jobs (Burst = ${burstShown}).`;
 			decisionHtml = `
 				<span class="word-chunk" style="animation-delay:0.40s"><strong>${running.name}</strong></span>
@@ -1006,7 +1085,7 @@ function createExplanationForStep(step, algoKey) {
 			if (ready && ready.length) {
 				remPart = ready.map(p => `${p.name}: remaining = ${p.remaining}`).join(", ");
 			}
-			const remShown = runningState ? runningState.remaining : (running.remaining ?? "?");
+			const remShown = running.remaining;
 			detailedExplanation = `At time ${start}, <strong>${running.name}</strong> has the smallest remaining time among all ready processes (Remaining = ${remShown}).`;
 			decisionHtml = `
 				At time ${start},
@@ -1032,7 +1111,7 @@ function createExplanationForStep(step, algoKey) {
 			if (ready && ready.length) {
 				prioPart = ready.map(p => `${p.name}: priority = ${p.priority}`).join(", ");
 			}
-			const prioShown = runningState ? runningState.priority : running.priority;
+			const prioShown = running.priority;
 			detailedExplanation = `<strong>${running.name}</strong> has the highest priority among the ready jobs (Priority = ${prioShown}, smaller means higher priority).`;
 			decisionHtml = `
 				<span class="word-chunk" style="animation-delay:0.40s"><strong>${running.name}</strong></span>
@@ -1114,7 +1193,7 @@ function createExplanationForStep(step, algoKey) {
 			const qVal = qInput ? parseInt(qInput.value, 10) : NaN;
 			const quantum = Number.isFinite(qVal) && qVal > 0 ? qVal : "Q";
 			const slice = end - start;
-			const remBefore = runningState ? runningState.remaining : "R";
+			const remBefore = running.remaining;
 			detailedExplanation = `It is <strong>${running.name}</strong>'s turn in the RR queue; it runs for ${slice} time unit(s).`;
 			decisionHtml = `
 				It is now
@@ -1144,7 +1223,7 @@ function createExplanationForStep(step, algoKey) {
 			<div class="step-rule">📚 ${ruleHtml}</div>
 			<div class="step-decision">
 				✅ <strong>Scheduling decision:</strong> ${decisionContent}<br>
-				📊 <strong>Ready queue:</strong> [${readySummary}]
+				📊 <strong>Before dispatch</strong> [${readySummary}]
 			</div>
 			${formula ? `<div class="step-formula">🔢 ${formula}</div>` : ""}
 		</div>
@@ -1195,21 +1274,7 @@ function renderCurrentStep() {
 	const tLabel = document.getElementById("current-time");
 	if (tLabel) tLabel.textContent = step.start;
 
-	// Decide whether to drive the "camera" (scrolling focus) for this step.
-	// In Teaching Mode (CPU stage), we always run the full staged focus
-	// pattern. Outside teaching mode we only apply a lighter focus hint
-	// during auto-play or when the user manually pressed Step.
-	const inTeachingCpuStage = isTeachingMode && teachingStage === "cpu";
-	const shouldGuide =
-		inTeachingCpuStage ||
-		(!isTeachingMode && (isPlaying || lastStepUserInitiated));
-	if (shouldGuide) {
-		guideTeachingFocusForCurrentStep(inTeachingCpuStage);
-	}
-
-	// This flag is only meaningful for the frame in which a manual
-	// step happened; clear it after we've rendered the step.
-	lastStepUserInitiated = false;
+	if (!step.finished && isTeachingMode && teachingStage === "cpu") guideTeachingFocusForCurrentStep();
 }
 
 function renderGanttAtStep(step) {
@@ -1234,6 +1299,7 @@ function renderGanttAtStep(step) {
 		const isCurrent = slot.start === step.start && slot.process === step.processName;
 		if (isCurrent) {
 			box.classList.add("current");
+			box.setAttribute("aria-current", "step");
 		}
 
 		if (!isIdle && slot.end <= currentTime) {
@@ -1241,6 +1307,8 @@ function renderGanttAtStep(step) {
 		} else if (!isIdle && slot.start < currentTime) {
 			box.style.backgroundColor = getColorForProcess(slot.process);
 			box.style.opacity = "0.6";
+		} else if (!isIdle) {
+			box.classList.add("pending");
 		}
 
 		const nameEl = document.createElement("div");
@@ -1264,130 +1332,71 @@ function renderGanttAtStep(step) {
 				const contCenter = (contRect.left + contRect.right) / 2;
 				container.scrollLeft += boxCenter - contCenter;
 			} else if (box.scrollIntoView) {
-				box.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+				box.scrollIntoView({ behavior: "auto", block: "nearest", inline: "center" });
 			}
 		}
 	});
 }
 
+function describeCandidate(p) {
+	switch (simulation.algo) {
+		case "fcfs": return p.name + " arrived at " + p.arrival;
+		case "sjf": return p.name + " needs " + p.burst;
+		case "srtf": return p.name + " has " + p.remaining + " left";
+		case "priority": return p.name + " priority " + p.priority;
+		case "hrrn": return p.name + " ratio " + ((p.waiting + p.burst) / p.burst).toFixed(3);
+		default: return p.name;
+	}
+}
+
+function processChip(p, detail) {
+	const chip = document.createElement("div");
+	chip.className = "process-chip";
+	chip.style.backgroundColor = getColorForProcess(p.name);
+	const label = document.createElement("span");
+	label.className = "name";
+	label.textContent = p.name;
+	const meta = document.createElement("span");
+	meta.className = "meta";
+	meta.textContent = detail;
+	chip.append(label, " ", meta);
+	return chip;
+}
+
 function renderCpuAndQueue(step) {
-	const cpuContent = document.getElementById("cpu-content");
-	const queueContent = document.getElementById("queue-content");
-	if (!cpuContent || !queueContent) return;
-
-	// CPU
-	cpuContent.innerHTML = "";
-	if (step.isIdle) {
-		cpuContent.classList.remove("running");
-		cpuContent.innerHTML = '<div class="idle-indicator">Idle</div>';
+	const snapshot = document.getElementById("dispatch-snapshot");
+	const options = document.getElementById("dispatch-options");
+	const cpu = document.getElementById("cpu-content");
+	const queue = document.getElementById("queue-content");
+	snapshot.setAttribute("aria-live", isPlaying && !step.finished ? "off" : "polite");
+	const label = document.createElement("strong");
+	if (step.finished) {
+		label.textContent = "All processes finished at time " + step.start;
+		options.replaceChildren(label);
+	} else if (step.isIdle) {
+		label.textContent = "No process available at time " + step.start;
+		options.replaceChildren(label, " Next arrival at " + step.end);
 	} else {
-		cpuContent.classList.add("running");
-		const chip = document.createElement("div");
-		chip.className = "process-chip";
-		chip.style.backgroundColor = getColorForProcess(step.processName);
-		chip.innerHTML = `<span class="name">${step.processName}</span>`;
-		cpuContent.appendChild(chip);
+		const roundRobin = simulation.algo === "rr";
+		label.textContent = (roundRobin ? "Queue before dispatch at " : "Available at ") + step.start;
+		options.replaceChildren(label, " ", step.candidates.map(describeCandidate).join(roundRobin ? " → " : " · "));
 	}
 
-	// Ready queue
-	queueContent.innerHTML = "";
-	if (!step.ready || step.ready.length === 0) {
-		const emptyMsg = document.createElement("div");
-		emptyMsg.style.color = "#555b68";
-		emptyMsg.style.fontSize = "13px";
-		emptyMsg.textContent = "Queue is empty";
-		queueContent.appendChild(emptyMsg);
-	} else {
-		step.ready.forEach(p => {
-			const chip2 = document.createElement("div");
-			chip2.className = "process-chip";
-			chip2.style.backgroundColor = getColorForProcess(p.name);
-			const label = document.createElement("span");
-			label.className = "name";
-			label.textContent = p.name;
-			const meta = document.createElement("span");
-			meta.className = "meta";
-			meta.textContent = ` arrival=${p.arrival}, remaining=${p.remaining}`;
-			chip2.appendChild(label);
-			chip2.appendChild(meta);
-			queueContent.appendChild(chip2);
-		});
-	}
+	snapshot.querySelector(".cpu-label").textContent = step.running ? "Running on CPU" : "CPU";
+	cpu.classList.toggle("running", Boolean(step.running));
+	const interval = step.start + "–" + step.end;
+	if (step.running) cpu.replaceChildren(processChip(step.running, interval));
+	else cpu.textContent = step.finished ? "Finished" : "Idle " + interval;
+	queue.replaceChildren(...step.ready.map(p => processChip(p, p.remaining + " left")));
+	if (!step.ready.length) queue.textContent = "No process waiting";
 }
-
-/* OLD HEFT formula block that used to live inside renderCpuAndQueue (now disabled)
-	// Ready queue
-			formulaBox.innerHTML = `
-				<div class="formula-animate formula-heft-rank">
-					<div class="formula-line" style="animation:formulaLineHighlight 0.5s 0s forwards;">
-						Step 1: rank_u(i) = avgComp(i) + max_{child}(comm(i, child) + rank_u(child))
-					</div>
-					<div class="formula-line" style="animation:formulaLineHighlight 0.5s 0.5s forwards;">
-						Step 2: avgComp(${step.taskId})  <span class="term-part1">${avgStr}</span>
-					</div>
-					<div class="formula-line" style="animation:formulaLineHighlight 0.5s 1s forwards;">
-						Step 3: rank_u(${step.taskId})  <span class="term-result">${rankStr}</span>
-					</div>
-				</div>
-			`;
-		step.ready.forEach(p => {
-			const heftResult = heftSimulation.result;
-			const decisions = heftResult && Array.isArray(heftResult.decisions) ? heftResult.decisions : null;
-			const dec = decisions ? decisions.find(d => d.taskId === step.taskId) : null;
-			if (dec && Array.isArray(dec.options) && dec.options.length) {
-				let html = `
-					<div class="formula-animate formula-heft-schedule">
-						<div class="formula-line" style="animation:formulaLineHighlight 0.5s 0s forwards;">
-							Step 1: EFT(i, P) = max(available_time(P), parent ready times on P) + comp_time(i, P)
-						</div>
-				`;
-				dec.options.forEach((opt, idx) => {
-					const baseStr = Number.isFinite(opt.start) ? opt.start.toFixed(1) : "base";
-					const compStr = Number.isFinite(opt.compTime) ? opt.compTime.toFixed(1) : "comp";
-					const endStr = Number.isFinite(opt.end) ? opt.end.toFixed(1) : "EFT";
-					const delay = 0.5 * (idx + 1);
-					const chosenMark = opt.processorId === dec.chosenProcessorId ? "   13 chosen" : "";
-					html += `
-						<div class="formula-line" style="animation:formulaLineHighlight 0.5s ${delay}s forwards;">
-							${opt.processorId}: EFT(${step.taskId}, ${opt.processorId}) =
-							<span class="term-part1">${baseStr}</span>
-							+ <span class="term-part2">${compStr}</span>
-							= <span class="term-result">${endStr}</span>${chosenMark}
-						</div>
-					`;
-				});
-				const finalDelay = 0.5 * (dec.options.length + 1);
-				html += `
-						<div class="formula-line" style="animation:formulaLineHighlight 0.5s ${finalDelay}s forwards;">
-							Step ${dec.options.length + 2}: HEFT chooses ${dec.chosenProcessorId} because it has the smallest EFT.
-						</div>
-					</div>
-				`;
-				formulaBox.innerHTML = html;
-			} else {
-				const compTime = step.end - step.start;
-				const compStr = Number.isFinite(compTime) ? compTime.toFixed(1) : "comp";
-				const endStr = Number.isFinite(step.end) ? step.end.toFixed(1) : "EFT";
-				formulaBox.innerHTML = `
-					<div class="formula-animate formula-heft-schedule">
-						EFT(${step.taskId}, ${step.processorId}) =
-						<span class="term-part1">max(available_time(${step.processorId}), parent ready times on ${step.processorId})</span>
-						+ <span class="term-part2">comp_time(${step.taskId}, ${step.processorId})  ${compStr}</span>
-						= <span class="term-result">${endStr}</span>
-					</div>
-				`;
-			}
-			queueContent.appendChild(chip);
-		});
-	}
-}
-*/
 
 // Guide vertical focus during Teaching Mode (CPU stage): first show the
 // CPU & Ready Queue card, then after a short delay show the Gantt +
 // Algorithm Explanation area. This makes the "story" of each step more
 // natural: who is running / waiting → how the timeline and metrics evolve.
-function guideTeachingFocusForCurrentStep(inTeachingCpuStage) {
+function guideTeachingFocusForCurrentStep() {
+	if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
 	// Only drive the camera when the Simulate tab is actually visible.
 	const simulateTab = document.getElementById("tab-simulate");
 	if (!simulateTab || !simulateTab.classList.contains("active")) return;
@@ -1404,26 +1413,11 @@ function guideTeachingFocusForCurrentStep(inTeachingCpuStage) {
 	const ganttCard = document.querySelector(".gantt-section") || document.getElementById("gantt");
 	const explanationCard = document.querySelector(".explanation-card") || document.getElementById("step-explanation");
 
-	const scrollOptions = { behavior: "smooth", block: "center", inline: "nearest" };
+	const scrollOptions = { behavior: "auto", block: "center", inline: "nearest" };
 
 	// Phase 1: immediately bring CPU & Ready Queue into view.
 	if (cpuCard && typeof cpuCard.scrollIntoView === "function") {
 		cpuCard.scrollIntoView(scrollOptions);
-	}
-
-	// If we are NOT in the teaching CPU stage, use a lighter, quicker
-	// two-phase focus: CPU first, then shortly after the explanation.
-	if (!isTeachingMode || teachingStage !== "cpu") {
-		if (explanationCard && typeof explanationCard.scrollIntoView === "function") {
-			teachingFocusTimer = setTimeout(() => {
-				// Outside teaching mode we don't need strict stage checks, but
-				// still cancel if the Simulate tab is no longer visible.
-				const tabNow = document.getElementById("tab-simulate");
-				if (!tabNow || !tabNow.classList.contains("active")) return;
-				explanationCard.scrollIntoView(scrollOptions);
-			}, 800);
-		}
-		return;
 	}
 
 	// In Teaching Mode (CPU stage), run a full three-phase focus with
@@ -1460,14 +1454,14 @@ function renderStepExplanation(step) {
 	const p2 = document.createElement("p");
 	const readyNames = step.ready && step.ready.length ? step.ready.map(p => p.name).join(", ") : "(empty)";
 	const completedNames = step.completed && step.completed.length ? step.completed.join(", ") : "(none)";
-	p2.textContent = `Ready queue: [${readyNames}], Completed: [${completedNames}]`;
+	p2.textContent = (step.running ? "Waiting after dispatch " + readyNames + " · " : "") + "Completed " + completedNames;
 	box.appendChild(p2);
 
 	// As we move through time, show a small live summary of metrics for
 	// processes that have already finished. This reinforces the idea that
 	// the averages are built step by step instead of appearing "all at once".
 	if (simulation && simulation.metrics && step.completed && step.completed.length) {
-		const metricsMap = {};
+		const metricsMap = Object.create(null);
 		simulation.metrics.forEach(m => { metricsMap[m.process] = m; });
 
 		const summaryDiv = document.createElement("div");
@@ -1491,7 +1485,7 @@ function renderStepExplanation(step) {
 			if (!m) return;
 			const row = document.createElement("tr");
 			row.innerHTML = `
-				<td>${name}</td>
+				<td>${processNameHtml(name)}</td>
 				<td>${m.waiting}</td>
 				<td>${m.turnaround}</td>
 				<td>${m.response}</td>
@@ -1515,17 +1509,19 @@ function renderDecisionLog(currentIdx) {
 		row.className = "decision-log-entry" + (idx === currentIdx ? " current" : "");
 		const t = document.createElement("span");
 		t.className = "time";
-		t.textContent = `${s.start}-${s.end}`;
+		t.textContent = s.finished ? String(s.start) : s.start + "–" + s.end;
 		const proc = document.createElement("span");
 		proc.className = "proc";
-		proc.textContent = s.processName;
+		proc.textContent = s.finished ? "All complete" : s.processName;
 		row.appendChild(t);
 		row.appendChild(proc);
 		container.appendChild(row);
 
-		// Auto-scroll the decision log so the current step stays in view.
-		if (idx === currentIdx && row.scrollIntoView) {
-			row.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+		if (idx === currentIdx) {
+			row.setAttribute("aria-current", "step");
+			// Keep the log in sync without moving the entire document.
+			const offset = row.getBoundingClientRect().bottom - container.getBoundingClientRect().bottom;
+			if (offset > 0) container.scrollTop += offset;
 		}
 	});
 }
@@ -1538,7 +1534,7 @@ function showMetrics(metrics) {
 	metrics.forEach(m => {
 		const row = document.createElement("tr");
 		row.innerHTML = `
-			<td>${m.process}</td>
+			<td>${processNameHtml(m.process)}</td>
 			<td>${m.waiting}</td>
 			<td>${m.turnaround}</td>
 			<td>${m.response}</td>
@@ -1562,6 +1558,7 @@ function renderMetricSummary(summary) {
 function playSimulation() {
 	if (!simulation || !simulation.steps || simulation.steps.length === 0) return;
 	if (isPlaying) return;
+	if (simulation.steps[currentStepIndex].finished) resetSimulation();
 	isPlaying = true;
 	updateSimStatus("running");
 	scheduleNextStep();
@@ -1573,7 +1570,7 @@ function pauseSimulation() {
 		clearTimeout(playTimer);
 		playTimer = null;
 	}
-	if (simulation) updateSimStatus("paused");
+	if (simulation) updateSimStatus(simulation.steps[currentStepIndex]?.finished ? "finished" : "paused");
 }
 
 function resetSimulation() {
@@ -1588,15 +1585,9 @@ function stepSimulation() {
 	pauseSimulation();
 	if (!simulation || !simulation.steps) return;
 	if (currentStepIndex < simulation.steps.length - 1) {
-		// Mark this frame as a user-driven step so that renderCurrentStep
-		// can apply guided focus even outside Teaching Mode (helpful for
-		// recording demo videos).
-		lastStepUserInitiated = true;
 		currentStepIndex++;
 		renderCurrentStep();
-		updateSimStatus("running");
-	} else {
-		updateSimStatus("finished");
+		updateSimStatus(simulation.steps[currentStepIndex].finished ? "finished" : "paused");
 	}
 }
 
@@ -1619,13 +1610,14 @@ function scheduleNextStep() {
 	const interval = baseInterval / playSpeed;
 	playTimer = setTimeout(() => {
 		if (!simulation || !simulation.steps) return;
-		if (currentStepIndex < simulation.steps.length - 1) {
-			currentStepIndex++;
-			renderCurrentStep();
-			scheduleNextStep();
-		} else {
+		currentStepIndex++;
+		renderCurrentStep();
+		if (simulation.steps[currentStepIndex].finished) {
 			isPlaying = false;
+			playTimer = null;
 			updateSimStatus("finished");
+		} else {
+			scheduleNextStep();
 		}
 	}, interval);
 }
@@ -1726,6 +1718,7 @@ function resetGanttFit() {
 // =============================
 
 function onAlgoChange(algoKey) {
+	if (simulation && simulation.algo !== algoKey && !isTeachingMode) invalidateResults();
 	const box = document.getElementById("algo-description");
 	const quantumConfig = document.getElementById("quantum-config");
 
@@ -1748,14 +1741,16 @@ function onAlgoChange(algoKey) {
 }
 
 function onQuantumChange() {
+	invalidateResults();
 	saveUserConfig();
 }
 
-function proceedToSimulation() {
-	runScheduler();
-	if (simulation && simulation.steps && simulation.steps.length > 0) {
-		switchTab("simulate");
-	}
+function proceedToSimulation(preview = null) {
+	if (!runScheduler(preview)) return;
+	const tab = document.getElementById("choose-simulate");
+	tab.click();
+	tab.focus({ preventScroll: true });
+	tab.closest(".tabs-container").scrollIntoView({ block: "start" });
 }
 
 // =============================
@@ -1857,6 +1852,9 @@ function renderComparison(results) {
 	results.forEach(item => {
 		const rowDiv = document.createElement("div");
 		rowDiv.className = "compare-row";
+		rowDiv.tabIndex = 0;
+		rowDiv.setAttribute("role", "region");
+		rowDiv.setAttribute("aria-label", item.label + " timeline");
 
 		const title = document.createElement("div");
 		title.className = "compare-title";
@@ -2405,7 +2403,7 @@ function highlightHeftTask(taskId) {
 				const contCenter = (contRect.left + contRect.right) / 2;
 				container.scrollLeft += boxCenter - contCenter;
 			} else if (box.scrollIntoView) {
-				box.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+				box.scrollIntoView({ behavior: "auto", block: "nearest", inline: "center" });
 			}
 		}
 	});
@@ -2683,6 +2681,7 @@ function renderHeftStep() {
 // panel with comfortable dwell times, mirroring the CPU teaching
 // behaviour.
 function guideHeftFocusForCurrentStep() {
+	if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
 	if (!isTeachingMode || teachingStage !== "heft") return;
 	const heftTab = document.getElementById("tab-heft");
 	if (!heftTab || !heftTab.classList.contains("active")) return;
@@ -2699,7 +2698,7 @@ function guideHeftFocusForCurrentStep() {
 	const explanation = document.getElementById("heft-step-explanation");
 	const explanationCard = explanation ? explanation.closest(".card") : null;
 
-	const scrollOptions = { behavior: "smooth", block: "center", inline: "nearest" };
+	const scrollOptions = { behavior: "auto", block: "center", inline: "nearest" };
 
 	// Phase 1: focus the DAG graph and rank/schedule structure.
 	if (graphCard && typeof graphCard.scrollIntoView === "function") {
@@ -2744,7 +2743,7 @@ function renderHeftDecisionLog() {
 		container.appendChild(row);
 
 		if (idx === heftStepIndex && row.scrollIntoView) {
-			row.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+			row.scrollIntoView({ behavior: "auto", block: "nearest", inline: "nearest" });
 		}
 	});
 }
@@ -2841,15 +2840,12 @@ function scheduleNextHeftTeachingStep() {
 // =============================
 
 function setTeachingControlsDisabled(disabled) {
-	const ids = ["btn-play", "btn-pause", "btn-step", "btn-reset", "quantum"];
-	ids.forEach(id => {
-		const el = document.getElementById(id);
-		if (el) el.disabled = disabled;
-	});
+	showPlaybackControls();
+	document.getElementById("quantum").disabled = disabled;
+	document.getElementById("order-run").disabled = disabled || !processes.length;
 	const algoRadios = document.querySelectorAll("input[name='algo']");
 	algoRadios.forEach(r => { r.disabled = disabled; });
-	const teachingBtn = document.getElementById("btn-teaching-mode");
-	if (teachingBtn) teachingBtn.disabled = disabled;
+	// The stop control must remain available while the demo runs.
 }
 
 function startTeachingMode() {
@@ -2990,7 +2986,7 @@ function watchTeachingProgress() {
 		const metricsBox = document.getElementById("metric-summary");
 		const metricsCard = metricsBox ? metricsBox.closest(".card") : null;
 		if (metricsCard && typeof metricsCard.scrollIntoView === "function") {
-			metricsCard.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+			metricsCard.scrollIntoView({ behavior: "auto", block: "center", inline: "nearest" });
 		}
 		setTimeout(() => {
 			if (!isTeachingMode) return;
@@ -3011,8 +3007,10 @@ function switchTab(tabName) {
 
 	buttons.forEach(btn => {
 		const tab = btn.getAttribute("data-tab");
-		if (tab === tabName) btn.classList.add("active");
-		else btn.classList.remove("active");
+		const selected = tab === tabName;
+		btn.classList.toggle("active", selected);
+		btn.setAttribute("aria-selected", String(selected));
+		btn.tabIndex = selected ? 0 : -1;
 	});
 
 	contents.forEach(section => {
@@ -3032,39 +3030,67 @@ function switchTab(tabName) {
 }
 
 function showHelp() {
-	const modal = document.getElementById("help-modal");
-	if (!modal) return;
-	modal.classList.add("active");
+	document.getElementById("help-modal").showModal();
 }
 
 function closeHelp() {
-	const modal = document.getElementById("help-modal");
-	if (!modal) return;
-	modal.classList.remove("active");
+	document.getElementById("help-modal").close();
 }
 
-// =============================
-// Bootstrap
-// =============================
+// Link to a panel or any existing control inside it. Never run a simulation from a URL.
+function showLinkedPanel() {
+	const target = document.getElementById(location.hash.slice(1));
+	const panel = target?.closest(".tab-content");
+	if (!panel) {
+		if (!location.hash) switchTab("setup");
+		return;
+	}
+	switchTab(panel.id.slice(4));
+	// Keep the tabs visible for a panel link. Preserve a more specific bookmark.
+	(target === panel ? document.querySelector(".tabs-container") : target).scrollIntoView({block:"start"});
+}
 
-window.addEventListener("load", () => {
+function wirePanels() {
+	const tabs = Array.from(document.querySelectorAll(".tab-btn"));
+	tabs.forEach((tab, index) => {
+		tab.addEventListener("click", () => {
+			switchTab(tab.dataset.tab);
+			if (window.self !== window.top || !/^https?:$/.test(location.protocol)) return;
+			const url = new URL(location.href);
+			url.hash = tab.getAttribute("aria-controls");
+			history.replaceState(history.state, "", url);
+		});
+		tab.addEventListener("keydown", event => {
+			const next = {ArrowLeft:(index + tabs.length - 1) % tabs.length,
+				ArrowRight:(index + 1) % tabs.length, Home:0, End:tabs.length - 1}[event.key];
+			if (!Number.isInteger(next)) return;
+			event.preventDefault();
+			tabs[next].focus();
+			tabs[next].click();
+		});
+	});
+	window.addEventListener("hashchange", showLinkedPanel);
+	showLinkedPanel();
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+	for (const button of document.querySelectorAll("[data-order]")) {
+		button.addEventListener("click", () => {
+			previewOrder = button.dataset.order;
+			showOrderPreview();
+		});
+	}
+	document.getElementById("order-run").addEventListener("click", () => proceedToSimulation(previewOrder));
 	loadUserConfig();
-	// First visit (nothing saved yet): open with the existing Basic Example
-	// loaded instead of an empty "0 processes" table.
-	let hasSavedConfig = false;
-	try {
-		hasSavedConfig = !!(window.localStorage && window.localStorage.getItem(STORAGE_KEY));
-	} catch (err) {
-		hasSavedConfig = false;
+	const navbar = document.querySelector(".navbar");
+	// The sticky header can wrap on tablets and when the text is enlarged.
+	if (window.ResizeObserver) {
+		const measure = () => document.documentElement.style.setProperty("--navbar-height",
+			Math.ceil(navbar.getBoundingClientRect().height) + "px");
+		measure();
+		new ResizeObserver(measure).observe(navbar);
 	}
-	if (!hasSavedConfig && processes.length === 0) {
-		loadExample("basic");
-	}
-	updateProcessTable();
-	updateSimStatus("ready");
-
-	// Ensure the correct tab is visible on first load
-	switchTab("setup");
+	wirePanels();
 });
 
 // Recompute auto-fit layout when the window resizes so that the

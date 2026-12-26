@@ -20,18 +20,12 @@
             <div class="nav-brand">
                 <div class="masthead-signature">
                     <a class="masthead-home" href="https://1235357.github.io/" target="_top">Zhentong (Tony) Ye</a>
-                    <span class="masthead-sep" aria-hidden="true">/</span>
-                    <span class="masthead-lab">Process &amp; Cloud Scheduler Lab</span>
                 </div>
-                <p class="nav-subtitle">Interactive CPU &amp; Cloud Task-Graph Scheduling Simulator</p>
             </div>
             <div class="nav-right">
                 <div class="ecosystem-links" aria-label="Portfolio ecosystem links">
-                    <a href="https://1235357.github.io/#labs" target="_top">← Case Study</a>
-                    <a href="https://1235357.github.io/agent-delivery-handbook/notes/" target="_blank" rel="noopener noreferrer">Engineering Notes ↗</a>
-                    <a href="https://1235357.github.io/#universe" target="_blank" rel="noopener noreferrer">3D Universe ↗</a>
-                    <a href="https://github.com/1235357/Interactive-Visual-Scheduler-Simulator" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
-                    <a class="nav-portfolio" href="https://1235357.github.io/" target="_top">Portfolio →</a>
+                    <a href="https://1235357.github.io/#labs" target="_top">← Browse labs</a>
+                    <a href="https://1235357.github.io/agent-delivery-handbook/notes/" target="_top">Engineering Notes</a>
                     <button type="button" class="paper-variant-btn" id="paper-variant-btn" aria-label="Switch paper ink between Sunlit Klein and Forest Ink" aria-pressed="false" title="Paper ink: Sunlit · Klein / Forest"><span class="paper-swatch-dot" aria-hidden="true"></span><span class="paper-swatch-label">Forest</span></button>
                 </div>
                 <div class="nav-actions">
@@ -53,32 +47,31 @@
     <section class="lab-intro-banner" aria-label="Simulator overview">
         <div class="lab-intro-inner">
             <h1 class="lab-hero-title">Process &amp; Cloud <em class="brush-accent">Scheduler Lab<svg class="brush-underline" viewBox="0 0 290 20" preserveAspectRatio="none" aria-hidden="true"><path d="M3 15Q131 -4 286 7 M46 16Q185 2 264 11"/></svg></em></h1>
-            <p class="lab-intro-text">Compare how CPU schedulers (FCFS, Shortest Job First, SRTF, Round Robin, Priority, HRRN) and cloud task-graph scheduling (HEFT) order competing workloads: load a preset or add your own tasks to watch waiting time and turnaround change live.</p>
         </div>
     </section>
 
     <!-- Tab Navigation -->
     <div class="tabs-container">
         <div class="tabs-nav" role="tablist" aria-label="Simulator sections">
-            <button class="tab-btn active" data-tab="setup" onclick="switchTab('setup')" type="button">
+            <button class="tab-btn active" id="choose-setup" role="tab" aria-controls="tab-setup" aria-selected="true" tabindex="0" data-tab="setup" type="button">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                     <path d="M12 5v14M5 12h14"/>
                 </svg>
                 Setup
             </button>
-            <button class="tab-btn" data-tab="simulate" onclick="switchTab('simulate')" type="button">
+            <button class="tab-btn" id="choose-simulate" role="tab" aria-controls="tab-simulate" aria-selected="false" tabindex="-1" data-tab="simulate" type="button">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                     <polygon points="5 3 19 12 5 21 5 3"/>
                 </svg>
                 Simulate
             </button>
-            <button class="tab-btn" data-tab="compare" onclick="switchTab('compare')" type="button">
+            <button class="tab-btn" id="choose-compare" role="tab" aria-controls="tab-compare" aria-selected="false" tabindex="-1" data-tab="compare" type="button">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                     <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
                 </svg>
                 Compare
             </button>
-            <button class="tab-btn" data-tab="heft" onclick="switchTab('heft')" type="button">
+            <button class="tab-btn" id="choose-heft" role="tab" aria-controls="tab-heft" aria-selected="false" tabindex="-1" data-tab="heft" type="button">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                     <circle cx="12" cy="5" r="3"/>
                     <circle cx="12" cy="19" r="3"/>
@@ -94,7 +87,21 @@
 
     <main id="main-content">
         <!-- Tab: Setup -->
-        <div id="tab-setup" class="tab-content active">
+        <div id="tab-setup" role="tabpanel" aria-labelledby="choose-setup" class="tab-content active">
+            <section class="order-preview" aria-labelledby="order-title">
+                <div>
+                    <h2 id="order-title">Who gets the CPU next?</h2>
+                    <div role="group" aria-label="Preview the process list under a different rule" class="order-rules">
+                        <button class="btn-secondary" type="button" data-order="fcfs" aria-pressed="true">Arrival order</button>
+                        <button class="btn-secondary" type="button" data-order="sjf" aria-pressed="false">Shortest job first</button>
+                    </div>
+                </div>
+                <div id="order-result" role="status" aria-atomic="true">
+                    <ol id="order-slots" aria-label="CPU order and time ranges"></ol>
+                    <p><strong id="order-wait"></strong> <span id="order-decision"></span></p>
+                </div>
+                <button type="button" id="order-run" class="btn-secondary">Step through this order →</button>
+            </section>
             <div class="setup-grid">
                 <section class="card card-elevated">
                     <div class="card-header">
@@ -143,7 +150,7 @@
                         <h2>Process List</h2>
                         <span class="badge" id="process-count">0 processes</span>
                     </div>
-                    <div class="table-wrapper">
+                    <div class="table-wrapper" role="region" aria-label="Processes" tabindex="0">
                         <table id="process-table" class="data-table">
                             <thead>
                                 <tr>
@@ -236,16 +243,17 @@
         </div>
 
         <!-- Tab: Simulation -->
-        <div id="tab-simulate" class="tab-content">
+        <div id="tab-simulate" role="tabpanel" aria-labelledby="choose-simulate" class="tab-content">
             <div class="simulation-layout">
                 <section class="card card-elevated controls-card">
                     <div class="card-header">
-                        <h2>Simulation Controls</h2>
+                        <h2 id="sim-title">Simulation Controls</h2>
                         <div class="status-indicator">
                             <span class="status-dot" id="sim-status"></span>
                             <span id="sim-status-text">Ready</span>
                         </div>
                     </div>
+                    <a id="choose-workload" href="#order-title">Choose a schedule in Setup</a>
                     <div class="controls-grid">
                         <button id="btn-play" onclick="playSimulation()" class="control-btn" type="button">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -288,16 +296,17 @@
                     <div class="card-header">
                         <h2>CPU &amp; Ready Queue</h2>
                     </div>
-                    <div class="cpu-queue-container">
-                        <div class="cpu-visualization">
-                            <div class="cpu-label">CPU</div>
-                            <div id="cpu-content" class="cpu-display">
-                                <div class="idle-indicator">Idle</div>
+                    <div id="dispatch-snapshot" aria-live="polite" aria-atomic="true">
+                        <p id="dispatch-options"></p>
+                        <div class="cpu-queue-container">
+                            <div class="cpu-visualization">
+                                <div class="cpu-label">CPU</div>
+                                <div id="cpu-content" class="cpu-display">Idle</div>
                             </div>
-                        </div>
-                        <div class="queue-visualization">
-                            <div class="queue-label">Ready Queue</div>
-                            <div id="queue-content" class="queue-display"></div>
+                            <div class="queue-visualization">
+                                <div class="queue-label">Waiting in the ready queue</div>
+                                <div id="queue-content" class="queue-display"></div>
+                            </div>
                         </div>
                     </div>
                 </section>
@@ -329,7 +338,7 @@
                             </button>
                         </div>
                     </div>
-                    <div class="gantt-container">
+                    <div class="gantt-container" role="region" tabindex="0" aria-label="CPU timeline">
                         <div id="gantt" class="gantt-timeline"></div>
                     </div>
                 </section>
@@ -360,7 +369,7 @@
                     <div class="card-header">
                         <h2>Performance Metrics</h2>
                     </div>
-                    <div class="table-wrapper">
+                    <div class="table-wrapper" role="region" aria-label="Process performance" tabindex="0">
                         <table id="result-table" class="data-table">
                             <thead>
                                 <tr>
@@ -379,7 +388,7 @@
         </div>
 
         <!-- Tab: Compare -->
-        <div id="tab-compare" class="tab-content">
+        <div id="tab-compare" role="tabpanel" aria-labelledby="choose-compare" class="tab-content">
             <section class="card card-elevated">
                 <div class="card-header">
                     <h2>Algorithm Comparison</h2>
@@ -392,7 +401,7 @@
                     Run Comparison
                 </button>
                 <div id="compare-results" class="compare-container"></div>
-                <div class="table-wrapper">
+                <div class="table-wrapper" role="region" aria-label="Scheduling metrics" tabindex="0">
                     <table id="compare-table" class="data-table">
                         <thead>
                             <tr>
@@ -409,7 +418,7 @@
         </div>
 
         <!-- Tab: HEFT -->
-        <div id="tab-heft" class="tab-content">
+        <div id="tab-heft" role="tabpanel" aria-labelledby="choose-heft" class="tab-content">
             <div class="heft-layout">
                 <section class="card card-elevated">
                     <div class="card-header">
@@ -440,7 +449,7 @@
                     <div class="card-header">
                         <h2>HEFT Gantt Chart (Multi-Processor)</h2>
                     </div>
-                    <div class="gantt-container">
+                    <div class="gantt-container" role="region" tabindex="0" aria-label="HEFT timeline">
                         <div id="heft-gantt" class="heft-timeline"></div>
                     </div>
                 </section>
@@ -473,7 +482,7 @@
             </div>
             <div class="footer-links">
                 <a href="https://1235357.github.io/" target="_top">← Portfolio</a>
-                <a href="https://1235357.github.io/#universe" target="_blank" rel="noopener noreferrer">3D Universe ↗</a>
+                <a href="https://1235357.github.io/#labs" target="_top">Browse labs</a>
                 <a href="https://1235357.github.io/agent-delivery-handbook/notes/" target="_blank" rel="noopener noreferrer">Engineering Notes ↗</a>
                 <a href="https://github.com/1235357/Interactive-Visual-Scheduler-Simulator" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
             </div>
@@ -481,11 +490,11 @@
     </footer>
 
     <!-- Help Modal -->
-    <div id="help-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
+    <dialog id="help-modal" class="modal" aria-labelledby="help-modal-title">
         <div class="modal-content">
             <div class="modal-header">
                 <h2 id="help-modal-title">How to Use This Simulator</h2>
-                <button onclick="closeHelp()" class="modal-close" aria-label="Close help modal" type="button">&times;</button>
+                <button autofocus onclick="closeHelp()" class="modal-close" aria-label="Close help modal" type="button">&times;</button>
             </div>
             <div class="modal-body">
                 <div class="help-section">
@@ -518,7 +527,7 @@
                 </div>
             </div>
         </div>
-    </div>
+    </dialog>
 
     <script>
         (function() {
