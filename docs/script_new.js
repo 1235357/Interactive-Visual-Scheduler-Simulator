@@ -253,12 +253,18 @@ function showOrderPreview() {
 	const shortest = sjf(fresh());
 	const selected = previewOrder === "sjf" ? shortest : arrival;
 	const firstChange = arrival.gantt.findIndex((slot, i) => slot.process !== shortest.gantt[i]?.process);
+	const duration = slot => slot.end - slot.start;
+	const longest = selected.gantt.reduce((max, slot) => Math.max(max, duration(slot)), 0);
 	selected.gantt.forEach((slot, i) => {
 		const item = document.createElement("li");
 		item.textContent = slot.process;
 		const range = document.createElement("span");
 		range.textContent = slot.start + "–" + slot.end;
-		item.append(range);
+		const bar = document.createElement("progress");
+		bar.max = longest;
+		bar.value = duration(slot);
+		bar.setAttribute("aria-hidden", "true");
+		item.append(range, bar);
 		if (i === firstChange) item.className = "first-change";
 		slots.append(item);
 	});
@@ -269,7 +275,8 @@ function showOrderPreview() {
 	} else {
 		const chosen = selected.gantt[firstChange];
 		const other = (selected === arrival ? shortest : arrival).gantt[firstChange];
-		decision.textContent = "At time " + chosen.start + ", " + chosen.process + " runs before " + other.process + ".";
+		const describe = slot => `${slot.process} (${duration(slot)} ${duration(slot) === 1 ? "unit" : "units"})`;
+		decision.textContent = `At time ${chosen.start}, ${describe(chosen)} runs before ${describe(other)}.`;
 	}
 }
 

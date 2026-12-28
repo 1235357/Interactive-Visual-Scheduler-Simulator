@@ -5,7 +5,7 @@
 > Kean University · Department of Computer Science  
 > Instructor: Dr. Hamza Djigal
 
-An interactive, teaching‑oriented CPU scheduling simulator with rich visualizations and animations.  
+By Yanwu Lang and Zhentong Ye · [Project poster](Poster_Interactive%20Visual%20Scheduler%20Simulator.pdf)
 
 ---
 

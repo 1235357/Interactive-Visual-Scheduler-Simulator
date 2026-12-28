@@ -38,9 +38,13 @@ test('the first different dispatch agrees with the full six-rule comparison', as
   assert.deepEqual(order(), ['P1', 'P2', 'P3', 'P4']);
   assert.match(time(), /5\.75/);
   assert.equal($('.first-change span').textContent, '8–16');
+  assert.deepEqual(list('#order-slots progress').map(bar => [bar.value,bar.max]), [[5,8],[3,8],[8,8],[6,8]]);
+  assert.match($('#order-decision').textContent, /P3 \(8 units\).*P4 \(6 units\)/);
   const original = w.localStorage.getItem(key);
   $('[data-order="sjf"]').click();
   assert.equal($('.first-change span').textContent, '8–14');
+  assert.equal($('.first-change progress').value, 6);
+  assert.match($('#order-decision').textContent, /P4 \(6 units\).*P3 \(8 units\)/);
   assert.deepEqual(order(), ['P1', 'P2', 'P4', 'P3']);
   assert.match(time(), /5\.25/);
   assert.equal(w.localStorage.getItem(key), original);
@@ -65,6 +69,8 @@ test('saved custom list and quantum survive reload and preview, including idle t
   $('#burst').value = 1;
   w.addProcess();
   assert.deepEqual(order(), ['Idle','B','A']);
+  assert.deepEqual([...w.document.querySelectorAll('#order-slots progress')].map(bar => [bar.value,bar.max]), [[2,4],[1,4],[4,4]]);
+  assert.match($('#order-decision').textContent, /B \(1 unit\).*A \(4 units\)/);
   assert.match(time(), /0\.50/);
   $('[aria-label="Remove A"]').click();
   assert.deepEqual(order(), ['Idle','B']);

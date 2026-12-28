@@ -392,7 +392,7 @@ h1 em.brush-accent svg {
    stroke-linecap: round;
 }
 
-/* The strip is an ordered list. Time ranges show duration independently of chip width. */
+/* Equal-width cells keep interval bars on one scale, even when the list wraps. */
 .order-preview {
    display: grid;
    grid-template-columns: minmax(19rem, auto) minmax(0, 1fr) auto;
@@ -417,13 +417,12 @@ h1 em.brush-accent svg {
    box-shadow: inset 0 0 0 1px var(--blue);
 }
 #order-slots {
-   display: flex;
-   flex-wrap: wrap;
+   display: grid;
+   grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.6rem), 1fr));
    gap: .45rem;
    list-style: none;
 }
 #order-slots li {
-   flex: 1 1 3.6rem;
    padding: .35rem .2rem;
    text-align: center;
    font-weight: 600;
@@ -433,6 +432,20 @@ h1 em.brush-accent svg {
 }
 #order-slots li.first-change { color: white; background: var(--blue); }
 #order-slots span { display: block; font: 400 .84rem/1.45 var(--font-mono); }
+#order-slots progress {
+   display: block;
+   appearance: none;
+   border: 0;
+   width: 88%;
+   height: 4px;
+   margin: .3rem auto .12rem;
+   background: transparent;
+   color: var(--blue);
+}
+#order-slots .first-change progress { color: white; }
+#order-slots progress::-webkit-progress-bar { background: transparent; }
+#order-slots progress::-webkit-progress-value { background: currentColor; }
+#order-slots progress::-moz-progress-bar { background: currentColor; }
 #order-result { overflow-wrap: anywhere; }
 #order-result p { margin-top: .6rem; line-height: 1.45; }
 #order-wait { color: var(--blue); }
