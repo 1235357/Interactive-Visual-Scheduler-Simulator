@@ -99,6 +99,10 @@
                 </div>
                 <div id="order-result" role="status" aria-atomic="true">
                     <ol id="order-slots" aria-label="CPU order and time ranges"></ol>
+                    <div id="wait-comparison" hidden>
+                        <div><span>Mean wait · arrival</span><progress aria-hidden="true"></progress><b></b></div>
+                        <div><span>Mean wait · shortest</span><progress aria-hidden="true"></progress><b></b></div>
+                    </div>
                     <p><strong id="order-wait"></strong> <span id="order-decision"></span></p>
                 </div>
                 <button type="button" id="order-run" class="btn-secondary">Step through this order →</button>

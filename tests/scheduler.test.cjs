@@ -281,3 +281,22 @@ test('saved duplicate labels and a process called Idle remain distinguishable', 
   view.$('#btn-step').click();
   expectDispatch(view, 2, 'Idle (2)', []);
 });
+
+test('mean wait compares the same input, retains a common scale and clears with it', async t => {
+  const {w, $, list} = await lab(t);
+  const means = () => list('#wait-comparison b').map(b => b.textContent);
+  const bars = () => list('#wait-comparison progress').map(b => [b.value, b.max]);
+  assert.deepEqual(means(), ['5.75','5.25']);
+  assert.deepEqual(bars(), [[5.75,5.75],[5.25,5.75]]);
+  $('[data-order="sjf"]').click();
+  assert.equal($('#wait-comparison .selected-rule b').textContent, '5.25');
+  assert.deepEqual(means(), ['5.75','5.25']);
+  w.clearProcesses();
+  assert.equal($('#wait-comparison').hidden, true);
+  $('#pname').value = 'Only';
+  $('#arrival').value = 0;
+  $('#burst').value = 4;
+  w.addProcess();
+  assert.deepEqual(bars(), [[0,1],[0,1]]);
+  assert.equal($('#wait-comparison').hidden, false);
+});

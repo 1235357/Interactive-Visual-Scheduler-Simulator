@@ -2208,3 +2208,23 @@ button:disabled {
 ::-webkit-scrollbar-thumb:hover {
    background: var(--line-strong);
 }
+
+/* Keep ink selection on the signature row and reserve the next row for links. */
+@media (max-width: 640px) {
+   .navbar-inner { position: relative; }
+   .navbar .nav-brand { max-width: calc(100% - 5.5rem); }
+   .navbar .paper-variant-btn { position: absolute; inset: 6px var(--gutter, 14px) auto auto; min-height: 44px; }
+   .navbar .ecosystem-links { column-gap: .5rem; }
+   .navbar .ecosystem-links a { font-size: clamp(.775rem, 3.55vw, .9rem); }
+}
+#wait-comparison { margin-top: .65rem; display: grid; gap: .26rem; font-size: .875rem; }
+#wait-comparison[hidden] { display: none; }
+#wait-comparison > div {
+   display: grid; grid-template-columns: 9.2rem minmax(1.5rem, 1fr) minmax(3rem, auto);
+   align-items: center; gap: .45rem; font-variant-numeric: tabular-nums;
+}
+#wait-comparison progress { display: block; width: 100%; height: .65rem; accent-color: var(--gray); }
+#wait-comparison b { text-align: right; }
+#wait-comparison .selected-rule { color: var(--blue); font-weight: 650; }
+#wait-comparison .selected-rule progress { accent-color: var(--blue); }
+@media (max-width: 350px) { #wait-comparison > div { grid-template-columns: 8.1rem 1fr auto; font-size: .8rem; } }

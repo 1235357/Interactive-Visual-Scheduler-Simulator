@@ -236,6 +236,8 @@ function showOrderPreview() {
 	const slots = document.getElementById("order-slots");
 	const wait = document.getElementById("order-wait");
 	const decision = document.getElementById("order-decision");
+	const comparison = document.getElementById("wait-comparison");
+	comparison.hidden = !processes.length;
 	slots.replaceChildren();
 	document.getElementById("order-run").disabled = !processes.length || isTeachingMode;
 	for (const button of document.querySelectorAll("[data-order]")) {
@@ -268,7 +270,19 @@ function showOrderPreview() {
 		if (i === firstChange) item.className = "first-change";
 		slots.append(item);
 	});
-	const avg = computeSummaryMetrics(selected.metrics).avgWaiting;
+	// Use the same current process list and scale for both rules, including zero wait.
+	const rules = [arrival, shortest];
+	const means = rules.map(rule => computeSummaryMetrics(rule.metrics).avgWaiting);
+	const scale = Math.max(1, ...means);
+	rules.forEach((rule, i) => {
+		const row = comparison.children[i];
+		const bar = row.querySelector("progress");
+		bar.max = scale;
+		bar.value = means[i];
+		row.querySelector("b").textContent = means[i].toFixed(2);
+		row.classList.toggle("selected-rule", rule === selected);
+	});
+	const avg = means[rules.indexOf(selected)];
 	wait.textContent = "Mean wait " + avg.toFixed(2) + " time units.";
 	if (firstChange === -1) {
 		decision.textContent = "Both rules give the same order for this list.";
