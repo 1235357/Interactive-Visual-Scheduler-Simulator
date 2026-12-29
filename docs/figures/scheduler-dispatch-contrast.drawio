@@ -1,0 +1,71 @@
+<mxfile host="app.diagrams.net" type="device">
+  <diagram id="scheduler-contrast" name="Dispatch Rule Contrast">
+    <mxGraphModel dx="1160" dy="620" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1160" pageHeight="620" background="#F7F5F0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="hdr_title" value="&lt;b&gt;Where Arrival Order and Shortest-Job-First Diverge at t = 8&lt;/b&gt;" style="role=header;fillColor=none;strokeColor=none;fontSize=21;fontColor=#1B1E23;align=left;verticalAlign=top;" vertex="1" parent="1">
+          <mxGeometry x="30" y="16" width="1100" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr_sub" value="Basic workload (P1=5 at 0, P2=3 at 1, P3=8 at 2, P4=6 at 3), plus HEFT multi-VM DAG earliest-finish mapping." style="role=header;fillColor=none;strokeColor=none;fontSize=13;fontColor=#525B6B;align=left;verticalAlign=top;" vertex="1" parent="1">
+          <mxGeometry x="30" y="48" width="1100" height="22" as="geometry" />
+        </mxCell>
+
+        <mxCell id="zone_ready" value="&lt;b&gt;1 · Shared Prefix (t = 0..8)&lt;/b&gt;" style="container=1;rounded=1;fillColor=#EEF4FF;strokeColor=#93C5FD;strokeWidth=1.5;fontSize=15;fontColor=#1E3A8A;align=left;verticalAlign=top;spacingTop=10;spacingLeft=14;" vertex="1" parent="1">
+          <mxGeometry x="30" y="84" width="336" height="472" as="geometry" />
+        </mxCell>
+        <mxCell id="zone_cpu" value="&lt;b&gt;2 · Dispatch Fork at t = 8&lt;/b&gt;" style="container=1;rounded=1;fillColor=#FEF9E7;strokeColor=#FDE047;strokeWidth=1.5;fontSize=15;fontColor=#854D0E;align=left;verticalAlign=top;spacingTop=10;spacingLeft=14;" vertex="1" parent="1">
+          <mxGeometry x="398" y="84" width="356" height="472" as="geometry" />
+        </mxCell>
+        <mxCell id="zone_heft" value="&lt;b&gt;3 · Trace &amp; Cloud DAG Mode&lt;/b&gt;" style="container=1;rounded=1;fillColor=#ECFDF3;strokeColor=#86EFAC;strokeWidth=1.5;fontSize=15;fontColor=#166534;align=left;verticalAlign=top;spacingTop=10;spacingLeft=14;" vertex="1" parent="1">
+          <mxGeometry x="786" y="84" width="344" height="472" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s1" value="&lt;b&gt;&lt;font color='#1B1E23' style='font-size:15px'&gt;t = 0..8 · P1 &amp; P2 Finish&lt;/font&gt;&lt;/b&gt;&lt;br&gt;&lt;font color='#2E3440' style='font-size:13px'&gt;P1 runs 0..5, P2 runs 5..8&lt;br&gt;P3 (arr 2, 8u) and P4 (arr 3, 6u)&lt;br&gt;both wait in ready queue at t = 8&lt;/font&gt;" style="rounded=1;fillColor=#FFFDF9;strokeColor=#D6D1C4;strokeWidth=1.4;accentColor=#1D4ED8;fontSize=13;fontColor=#2E3440;align=left;verticalAlign=top;spacingTop=11;spacingLeft=16;" vertex="1" parent="zone_ready">
+          <mxGeometry x="16" y="60" width="304" height="172" as="geometry" />
+        </mxCell>
+        <mxCell id="b01" value="01" style="ellipse=1;aspect=fixed;stepBadge=1;fillColor=#1D4ED8;strokeColor=#FFFDF9;strokeWidth=2;fontSize=12;fontColor=#FFFDF9;fontStyle=1;" vertex="1" parent="zone_ready">
+          <mxGeometry x="288" y="48" width="26" height="26" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s2" value="&lt;b&gt;&lt;font color='#1B1E23' style='font-size:15px'&gt;6 Single-CPU Rules&lt;/font&gt;&lt;/b&gt;&lt;br&gt;&lt;font color='#2E3440' style='font-size:13px'&gt;FCFS, SJF, SRTF, Priority, HRRN, RR&lt;br&gt;RR queues slice-boundary arrivals&lt;br&gt;before the preempted job returns&lt;/font&gt;" style="rounded=1;fillColor=#FFFDF9;strokeColor=#D6D1C4;strokeWidth=1.4;accentColor=#4338CA;fontSize=13;fontColor=#2E3440;align=left;verticalAlign=top;spacingTop=11;spacingLeft=16;" vertex="1" parent="zone_ready">
+          <mxGeometry x="16" y="266" width="304" height="172" as="geometry" />
+        </mxCell>
+
+        <mxCell id="d_fcfs" value="&lt;b&gt;&lt;font color='#1B1E23' style='font-size:15px'&gt;FCFS · Runs P3 First (8..16)&lt;/font&gt;&lt;/b&gt;&lt;br&gt;&lt;font color='#2E3440' style='font-size:13px'&gt;P3 arrived at t=2 before P4 at t=3&lt;br&gt;P4 waits behind 8-unit burst (16..22)&lt;br&gt;Mean waiting time: 5.75 units&lt;/font&gt;" style="rounded=1;fillColor=#FFFDF9;strokeColor=#FCA5A5;strokeWidth=1.4;dashed=1;accentColor=#B91C1C;fontSize=13;fontColor=#2E3440;align=left;verticalAlign=top;spacingTop=11;spacingLeft=16;" vertex="1" parent="zone_cpu">
+          <mxGeometry x="16" y="60" width="324" height="172" as="geometry" />
+        </mxCell>
+        <mxCell id="b02" value="02" style="ellipse=1;aspect=fixed;stepBadge=1;fillColor=#B91C1C;strokeColor=#FFFDF9;strokeWidth=2;fontSize=12;fontColor=#FFFDF9;fontStyle=1;" vertex="1" parent="zone_cpu">
+          <mxGeometry x="308" y="48" width="26" height="26" as="geometry" />
+        </mxCell>
+
+        <mxCell id="d_sjf" value="&lt;b&gt;&lt;font color='#1B1E23' style='font-size:15px'&gt;SJF · Runs P4 First (8..14)&lt;/font&gt;&lt;/b&gt;&lt;br&gt;&lt;font color='#2E3440' style='font-size:13px'&gt;P4 needs 6 units vs P3 needing 8&lt;br&gt;P3 runs 14..22; total span stays 22&lt;br&gt;Mean waiting time drops to 5.25&lt;/font&gt;" style="rounded=1;fillColor=#FFFDF9;strokeColor=#D6D1C4;strokeWidth=1.4;accentColor=#15803D;fontSize=13;fontColor=#2E3440;align=left;verticalAlign=top;spacingTop=11;spacingLeft=16;" vertex="1" parent="zone_cpu">
+          <mxGeometry x="16" y="266" width="324" height="172" as="geometry" />
+        </mxCell>
+        <mxCell id="b03" value="03" style="ellipse=1;aspect=fixed;stepBadge=1;fillColor=#15803D;strokeColor=#FFFDF9;strokeWidth=2;fontSize=12;fontColor=#FFFDF9;fontStyle=1;" vertex="1" parent="zone_cpu">
+          <mxGeometry x="308" y="254" width="26" height="26" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m1" value="&lt;b&gt;&lt;font color='#1B1E23' style='font-size:15px'&gt;Step-by-Step Gantt Trace&lt;/font&gt;&lt;/b&gt;&lt;br&gt;&lt;font color='#2E3440' style='font-size:13px'&gt;Shows eligible set &amp; CPU interval&lt;br&gt;Lists waiting queue at each tick&lt;br&gt;Persists setup in localStorage&lt;/font&gt;" style="rounded=1;fillColor=#FFFDF9;strokeColor=#D6D1C4;strokeWidth=1.4;accentColor=#CA8A04;fontSize=13;fontColor=#2E3440;align=left;verticalAlign=top;spacingTop=11;spacingLeft=16;" vertex="1" parent="zone_heft">
+          <mxGeometry x="16" y="60" width="312" height="172" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m2" value="&lt;b&gt;&lt;font color='#1B1E23' style='font-size:15px'&gt;HEFT Multi-VM DAG Mode&lt;/font&gt;&lt;/b&gt;&lt;br&gt;&lt;font color='#2E3440' style='font-size:13px'&gt;Ranks tasks by upward path cost&lt;br&gt;Maps each task to earliest VM&lt;br&gt;Includes VM speed &amp; edge delay&lt;/font&gt;" style="rounded=1;fillColor=#FFFDF9;strokeColor=#D6D1C4;strokeWidth=1.4;accentColor=#15803D;fontSize=13;fontColor=#2E3440;align=left;verticalAlign=top;spacingTop=11;spacingLeft=16;" vertex="1" parent="zone_heft">
+          <mxGeometry x="16" y="266" width="312" height="172" as="geometry" />
+        </mxCell>
+        <mxCell id="b04" value="04" style="ellipse=1;aspect=fixed;stepBadge=1;fillColor=#15803D;strokeColor=#FFFDF9;strokeWidth=2;fontSize=12;fontColor=#FFFDF9;fontStyle=1;" vertex="1" parent="zone_heft">
+          <mxGeometry x="296" y="254" width="26" height="26" as="geometry" />
+        </mxCell>
+
+        <mxCell id="es1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#B91C1C;strokeWidth=2;dashed=1;dashPattern=6 4;exitX=1.0;exitY=0.35;entryX=0.0;entryY=0.5;" edge="1" parent="1" source="s1" target="d_fcfs"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="es2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#15803D;strokeWidth=2;exitX=1.0;exitY=0.7;entryX=0.0;entryY=0.5;" edge="1" parent="1" source="s1" target="d_sjf"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="es3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#CA8A04;strokeWidth=2;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;" edge="1" parent="1" source="d_fcfs" target="m1"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="es4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeColor=#15803D;strokeWidth=2;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;" edge="1" parent="1" source="d_sjf" target="m2"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="ftr_legend" value="Pure client-side HTML/CSS/JS served from docs/ on GitHub Pages; verified offline by tests/scheduler.test.cjs." style="role=footer;rounded=1;fillColor=#EFECE4;strokeColor=#D6D1C4;fontSize=13;fontColor=#525B6B;align=left;verticalAlign=middle;spacingLeft=14;" vertex="1" parent="1">
+          <mxGeometry x="30" y="572" width="1100" height="30" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
