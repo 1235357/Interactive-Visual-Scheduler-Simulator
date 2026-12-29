@@ -1954,228 +1954,176 @@ function runHeftExample() {
 	startHeftSimulation(HEFT_EXAMPLE);
 }
 
+class HeftInputError extends Error {}
+
 function runHeftCustom() {
-	const cfg = parseHeftDagInput();
-	if (!cfg) return;
-	startHeftSimulation(cfg);
+	const area = document.getElementById("heft-dag-input");
+	area.removeAttribute("aria-invalid");
+	try {
+		startHeftSimulation(parseHeftDagInput());
+	} catch (error) {
+		if (!(error instanceof HeftInputError)) throw error;
+		heftSimulation = null;
+		document.getElementById("heft-gantt").replaceChildren();
+		document.getElementById("heft-graph").replaceChildren();
+		showHeftStep(0);
+		document.getElementById("heft-info").textContent = error.message;
+		area.setAttribute("aria-invalid", "true");
+		area.focus();
+	}
 }
 
 function parseHeftDagInput() {
-	const area = document.getElementById("heft-dag-input");
-	if (!area) return null;
-	const lines = area.value.split(/\n/).map(l => l.trim()).filter(l => l.length > 0);
-	if (lines.length === 0) {
-		alert("Please enter at least one task line in the HEFT DAG input, or use the example.");
-		return null;
-	}
-
+	const lines = document.getElementById("heft-dag-input").value.split(/\n/);
 	const tasks = [];
-	lines.forEach(line => {
-		const parts = line.split(/\s+/);
-		if (parts.length < 2) return;
-		const id = parts[0];
-		const weight = parseFloat(parts[1]);
-		if (!id || !Number.isFinite(weight) || weight <= 0) return;
-		let parents = [];
-		if (parts.length >= 3) {
-			parents = parts[2].split(",").map(s => s.trim()).filter(Boolean);
+	lines.forEach((line, index) => {
+		if (!line.trim()) return;
+		const [id, cost, ...edges] = line.trim().split(/\s+/);
+		const weight = Number(cost);
+		if (id.includes(",") || !Number.isFinite(weight) || weight <= 0) {
+			throw new HeftInputError(`Line ${index + 1} needs a task ID and a positive weight.`);
+		}
+		const parents = edges.length ? edges.join(" ").split(",").map(s => s.trim()) : [];
+		if (parents.some(id => !id || /\s/.test(id))) {
+			throw new HeftInputError(`Separate parent IDs on line ${index + 1} with commas.`);
 		}
 		tasks.push({ id, weight, parents });
 	});
+	if (!tasks.length) throw new HeftInputError("Enter at least one task or run an example.");
+	return { ...HEFT_EXAMPLE, tasks };
+}
 
-	if (tasks.length === 0) {
-		alert("No valid tasks were parsed from the HEFT DAG input.");
-		return null;
+// Search from data arrival, including free time before previously placed tasks.
+// Adjacent intervals can touch. Clamp a decimal round-off at an exact fit.
+function findHeftWindow(timeline, ready, duration) {
+	let start = ready;
+	for (const slot of timeline) {
+		const end = start + duration;
+		const tolerance = Number.EPSILON * Math.max(end, slot.start) * 4;
+		if (start < slot.start && end <= slot.start + tolerance) {
+			return { start, end: Math.min(end, slot.start), beforeTask: slot.taskId, gapEnd: slot.start };
+		}
+		start = Math.max(start, slot.end);
 	}
-
-	const validIds = new Set(tasks.map(t => t.id));
-	tasks.forEach(t => {
-		t.parents = (t.parents || []).filter(pid => validIds.has(pid));
-	});
-
-	return {
-		processors: HEFT_EXAMPLE.processors,
-		tasks,
-		comm: HEFT_EXAMPLE.comm
-	};
+	return { start, end: start + duration };
 }
 
 function computeHeftSchedule(example) {
-	const { tasks, processors, comm } = example;
-
-	const avgComp = {};
-	tasks.forEach(t => {
-		let sum = 0;
-		processors.forEach(p => {
-			sum += t.weight / p.speed;
-		});
-		avgComp[t.id] = sum / processors.length;
-	});
-
-	const succMap = {};
-	tasks.forEach(t => { succMap[t.id] = []; });
-	tasks.forEach(t => {
-		(t.parents || []).forEach(pid => {
-			if (!succMap[pid]) succMap[pid] = [];
-			succMap[pid].push(t.id);
-		});
-	});
-
-	const rank = {};
-	function rankUp(taskId) {
-		if (rank[taskId] != null) return rank[taskId];
-		const succs = succMap[taskId] || [];
-		if (succs.length === 0) {
-			rank[taskId] = avgComp[taskId];
-		} else {
-			let maxSucc = 0;
-			succs.forEach(sid => {
-				const childRank = rankUp(sid);
-				const edgeComm = comm || 0;
-				maxSucc = Math.max(maxSucc, childRank + edgeComm);
-			});
-			rank[taskId] = avgComp[taskId] + maxSucc;
+	const { tasks, processors, comm = 0 } = example;
+	const avgComp = Object.create(null);
+	const successors = Object.create(null);
+	for (const task of tasks) {
+		if (successors[task.id]) throw new HeftInputError(`Duplicate task ID ${task.id}.`);
+		successors[task.id] = [];
+		const cost = processors.reduce((sum, p) => sum + task.weight / p.speed, 0);
+		avgComp[task.id] = cost / processors.length;
+		if (!Number.isFinite(avgComp[task.id]) || avgComp[task.id] <= 0) {
+			throw new HeftInputError(`Check the weight of ${task.id}. It must give a finite, positive duration.`);
 		}
-		return rank[taskId];
+	}
+	for (const task of tasks) {
+		for (const pid of task.parents || []) {
+			if (!successors[pid]) throw new HeftInputError(`Unknown parent ${pid} for ${task.id}.`);
+			if (successors[pid].includes(task.id)) throw new HeftInputError(`Duplicate parent ${pid} for ${task.id}.`);
+			successors[pid].push(task.id);
+		}
 	}
 
+	// Keep the computation order for the explanation. A child's rank must exist
+	// before it contributes to its parent's rank, even if we place the parent first.
+	const rank = Object.create(null);
+	const rankOrder = [];
+	const visiting = new Set();
+	function rankUp(id) {
+		if (rank[id] != null) return rank[id];
+		if (visiting.has(id)) throw new HeftInputError(`Dependency cycle through ${id}. Remove a circular dependency.`);
+		visiting.add(id);
+		let longest = 0;
+		for (const child of successors[id]) longest = Math.max(longest, rankUp(child) + comm);
+		visiting.delete(id);
+		rank[id] = avgComp[id] + longest;
+		rankOrder.push(id);
+		return rank[id];
+	}
 	tasks.forEach(t => rankUp(t.id));
 
+	// Stable ties use the original task and VM order.
 	const orderedTasks = [...tasks].sort((a, b) => rank[b.id] - rank[a.id]);
-
-	const procAvailable = {};
-	processors.forEach(p => { procAvailable[p.id] = 0; });
-
-	const assignment = {};
+	const timelines = new Map(processors.map(p => [p.id, []]));
+	const assignment = new Map();
 	const decisions = [];
-
-	orderedTasks.forEach(t => {
-		let bestProc = null;
-		let bestStart = 0;
-		let bestEnd = Infinity;
-
-		const options = [];
-
-		processors.forEach(p => {
-			const compTime = t.weight / p.speed;
-			let est = procAvailable[p.id];
-			const parentImpacts = [];
-
-			(t.parents || []).forEach(pid => {
-				const parentA = assignment[pid];
-				if (!parentA) return;
-				const sameProc = parentA.processorId === p.id;
-				const edgeComm = sameProc ? 0 : (comm || 0);
-				const readyTime = parentA.end + edgeComm;
-				parentImpacts.push({
-					parentId: pid,
-					parentProc: parentA.processorId,
-					parentEnd: parentA.end,
-					comm: edgeComm,
-					readyTime
-				});
-				est = Math.max(est, readyTime);
+	for (const task of orderedTasks) {
+		const options = processors.map(p => {
+			const compTime = task.weight / p.speed;
+			let ready = 0;
+			const parentImpacts = (task.parents || []).map(pid => {
+				const parent = assignment.get(pid);
+				const transfer = parent.processorId === p.id ? 0 : comm;
+				const readyTime = parent.end + transfer;
+				ready = Math.max(ready, readyTime);
+				return { parentId: pid, parentProc: parent.processorId, parentEnd: parent.end, comm: transfer, readyTime };
 			});
-
-			const finish = est + compTime;
-			options.push({ processorId: p.id, start: est, end: finish, compTime, parentImpacts });
-
-			if (finish < bestEnd) {
-				bestEnd = finish;
-				bestStart = est;
-				bestProc = p.id;
-			}
+			const window = findHeftWindow(timelines.get(p.id), ready, compTime);
+			return { processorId: p.id, speed: p.speed, compTime, ready, parentImpacts, ...window };
 		});
 
-		assignment[t.id] = { processorId: bestProc, start: bestStart, end: bestEnd };
-		procAvailable[bestProc] = bestEnd;
+		const best = options.reduce((a, b) => b.end < a.end ? b : a);
+		const { processorId, start, end } = best;
+		const slot = { taskId: task.id, processorId, start, end };
+		assignment.set(task.id, slot);
+		const timeline = timelines.get(processorId);
+		timeline.push(slot);
+		timeline.sort((a, b) => a.start - b.start);
+		decisions.push({ taskId: task.id, chosenProcessorId: processorId, chosenStart: start, chosenEnd: end, options });
+	}
 
-		decisions.push({
-			taskId: t.id,
-			chosenProcessorId: bestProc,
-			chosenStart: bestStart,
-			chosenEnd: bestEnd,
-			options
-		});
-	});
+	const schedule = Array.from(assignment.values());
+	return { processors, tasks, schedule, rank, rankOrder, successors, orderedTasks, decisions, avgComp, comm };
+}
 
-	const schedule = [];
-	Object.keys(assignment).forEach(tid => {
-		const a = assignment[tid];
-		schedule.push({ taskId: tid, processorId: a.processorId, start: a.start, end: a.end });
-	});
+function heftTime(value) {
+	if (value > 0 && value < 0.01) return String(Number(value.toPrecision(4)));
+	return String(Number(value.toFixed(2)));
+}
 
-	return { processors, tasks, schedule, rank, orderedTasks, decisions, avgComp, comm };
+function heftRange(start, end) {
+	const left = heftTime(start);
+	const right = heftTime(end);
+	// A short task late in a run can also round to two identical labels.
+	return left === right && end > start ? `${start}–${end}` : `${left}–${right}`;
 }
 
 function buildHeftSteps(result) {
-	const steps = [];
-	const tasksById = {};
-	result.tasks.forEach(t => { tasksById[t.id] = t; });
+	const tasks = new Map(result.tasks.map(t => [t.id, t]));
+	const steps = result.rankOrder.map(id => {
+		const children = result.successors[id];
+		const costs = result.processors.map(p => heftTime(tasks.get(id).weight / p.speed));
+		const lines = [`Mean of ${costs.join(", ")} ≈ ${heftTime(result.avgComp[id])}`];
+		for (const child of children) {
+			lines.push(`Via ${child} · ${heftTime(result.rank[child])} + ${result.comm} ≈ ${heftTime(result.rank[child] + result.comm)}`);
+		}
+		lines.push(`Upward rank of ${id} ≈ ${heftTime(result.rank[id])}`);
+		const text = children.length
+			? `Add the largest child rank plus the transfer estimate to ${id}’s mean running time.`
+			: `${id} has no children. Its rank is its mean running time across the VMs.`;
+		return { kind: "rank", title: `Compute rank_u for ${id}`, taskId: id, text, lines };
+	});
 
-	if (result.orderedTasks && result.orderedTasks.length) {
-		result.orderedTasks.forEach(t => {
-			const rid = t.id;
-			const rankVal = result.rank[rid];
-			const avg = result.avgComp ? result.avgComp[rid] : null;
-			const succIds = result.tasks
-				.filter(x => Array.isArray(x.parents) && x.parents.includes(rid))
-				.map(x => x.id);
-
-			let text;
-			if (!succIds.length) {
-				if (avg != null) {
-					text = `Task ${rid} has no successors, so rank_u(${rid}) equals its average computation cost ≈ ${avg.toFixed(2)}.`;
-				} else {
-					text = `Task ${rid} has no successors, so rank_u(${rid}) is simply its average computation cost (≈ ${rankVal.toFixed(2)}).`;
-				}
-			} else {
-				const comm = result.comm || 0;
-				const pieces = succIds.map(cid => {
-					const term = result.rank[cid] + comm;
-					return `${cid}: rank_u(${cid}) + comm(${comm}) = ${term.toFixed(2)}`;
-				}).join("; ");
-				const avgStr = avg != null ? avg.toFixed(2) : "avgComp";
-				text = `For task ${rid}, rank_u(${rid}) = avgComp(${rid}) + max_succ(rank_u(child) + comm). Here avgComp(${rid}) ≈ ${avgStr}, children terms: ${pieces}, so rank_u(${rid}) ≈ ${rankVal.toFixed(2)}.`;
-			}
-
-			steps.push({ kind: "rank", title: `Compute rank_u for ${rid}`, text, taskId: rid });
+	for (const decision of result.decisions) {
+		const { taskId, chosenProcessorId: processorId, options } = decision;
+		const chosen = options.find(o => o.processorId === processorId);
+		const { start, end, beforeTask, gapEnd } = chosen;
+		const gap = beforeTask ? ` It fits before ${beforeTask} starts at ${heftTime(gapEnd)}.` : "";
+		const text = `${processorId} offers the earliest finish for ${taskId} (${heftRange(start, end)}).${gap}`;
+		const lines = options.map(opt => {
+			const inputs = opt.parentImpacts.map(pi => `${pi.parentId} ${heftTime(pi.parentEnd)} + ${pi.comm}`);
+			const data = inputs.length ? `${inputs.join(", ")} → ready ${heftTime(opt.ready)}` : "ready 0";
+			const at = `${heftTime(opt.start)} + ${tasks.get(taskId).weight}/${opt.speed} ≈ ${heftTime(opt.end)}`;
+			const mark = opt.processorId === processorId ? " (chosen)" : "";
+			return `${opt.processorId}${mark} · ${data} · EFT ${at}`;
 		});
+		steps.push({ kind: "schedule", title: `Place ${taskId} on ${processorId}`, taskId, processorId, start, end, text, lines });
 	}
-
-	if (result.decisions && result.decisions.length) {
-		result.decisions.forEach(dec => {
-			const parts = [];
-			dec.options.forEach(opt => {
-				let impactsStr;
-				if (opt.parentImpacts && opt.parentImpacts.length) {
-					impactsStr = opt.parentImpacts.map(pi => {
-						const same = pi.parentProc === opt.processorId;
-						const commStr = same ? "0 (same processor)" : pi.comm.toFixed(1);
-						return `${pi.parentId} on ${pi.parentProc} finishes at ${pi.parentEnd.toFixed(1)}; ready = ${pi.parentEnd.toFixed(1)} + comm ${commStr} = ${pi.readyTime.toFixed(1)}`;
-					}).join("; ");
-				} else {
-					impactsStr = "no parents, the task can start whenever its processor is free.";
-				}
-				parts.push(`On ${opt.processorId}: start at ${opt.start.toFixed(1)}, finish at ${opt.end.toFixed(1)}. Parents: ${impactsStr}`);
-			});
-
-			const optionSummary = parts.join(" | ");
-			const chosen = dec.options.find(o => o.processorId === dec.chosenProcessorId) || dec.options[0];
-			const text = `Scheduling task ${dec.taskId}: ${optionSummary}. HEFT chooses ${dec.chosenProcessorId} because it gives the earliest finish time (${chosen.end.toFixed(1)}).`;
-
-			steps.push({
-				kind: "schedule",
-				title: `Place ${dec.taskId} on ${dec.chosenProcessorId}`,
-				text,
-				taskId: dec.taskId,
-				processorId: dec.chosenProcessorId,
-				start: chosen.start,
-				end: chosen.end
-			});
-		});
-	}
-
 	return steps;
 }
 
@@ -2185,63 +2133,80 @@ function renderHeftResult(result) {
 	if (!infoBox || !ganttBox) return;
 
 	const makespan = result.schedule.reduce((m, s) => Math.max(m, s.end), 0);
-	infoBox.innerHTML = `HEFT scheduled ${result.tasks.length} tasks on ${result.processors.length} processors. Estimated makespan ≈ ${makespan.toFixed(1)} time units.`;
+	infoBox.textContent = `Makespan ≈ ${heftTime(makespan)} time units. Placement order by descending rank is ${result.orderedTasks.map(t => t.id).join(" → ")}.`;
+	ganttBox.replaceChildren();
+	const axis = document.createElement("div");
+	axis.className = "heft-axis";
+	for (const time of [0, makespan / 2, makespan]) {
+		const tick = document.createElement("span");
+		tick.textContent = heftTime(time);
+		axis.appendChild(tick);
+	}
+	ganttBox.appendChild(axis);
 
-	const byProc = {};
-	result.processors.forEach(p => { byProc[p.id] = []; });
-	result.schedule.forEach(s => {
-		if (!byProc[s.processorId]) byProc[s.processorId] = [];
-		byProc[s.processorId].push(s);
-	});
-	Object.keys(byProc).forEach(pid => {
-		byProc[pid].sort((a, b) => a.start - b.start);
-	});
-
-	ganttBox.innerHTML = "";
-
-	result.processors.forEach(p => {
+	// Keep all lanes together. Full labels below the chart stay usable even
+	// when an interval is too short for a label or a touch target.
+	const key = document.createElement("div");
+	key.className = "heft-key";
+	const stepFor = new Map(result.decisions.map((d, i) => [d.taskId, result.rankOrder.length + i]));
+	for (const p of result.processors) {
 		const row = document.createElement("div");
 		row.className = "heft-row";
-
+		row.setAttribute("aria-hidden", "true");
 		const label = document.createElement("div");
 		label.className = "heft-row-label";
 		label.textContent = p.id;
-
 		const track = document.createElement("div");
 		track.className = "heft-row-track";
-
-		const tasks = byProc[p.id] || [];
-		tasks.forEach(seg => {
-			const box = document.createElement("div");
-			box.className = "gantt-box";
-			box.style.backgroundColor = getColorForProcess(seg.taskId);
-			const duration = seg.end - seg.start;
-			let grow = (Number.isFinite(duration) && duration > 0) ? duration : 0.1;
-			// Use flex-grow proportional to duration so that each HEFT
-			// row auto-fits the available width without horizontal scroll.
-			box.style.flex = `${grow} 0 0`;
-
-			// Attach metadata so we can highlight boxes during HEFT teaching steps
-			box.dataset.taskId = seg.taskId;
-			box.dataset.processorId = seg.processorId;
-			box.dataset.start = String(seg.start);
-			box.dataset.end = String(seg.end);
-
-			const nameEl = document.createElement("div");
-			nameEl.textContent = seg.taskId;
-			const timeEl = document.createElement("div");
-			timeEl.className = "time-range";
-			timeEl.textContent = `${seg.start.toFixed(1)}-${seg.end.toFixed(1)}`;
-
-			box.appendChild(nameEl);
-			box.appendChild(timeEl);
-			track.appendChild(box);
-		});
-
-		row.appendChild(label);
-		row.appendChild(track);
+		row.append(label, track);
 		ganttBox.appendChild(row);
-	});
+
+		const entries = document.createElement("div");
+		entries.className = "heft-key-row";
+		entries.setAttribute("role", "group");
+		entries.setAttribute("aria-label", `${p.id} at speed ${p.speed}`);
+		const name = document.createElement("strong");
+		name.textContent = p.id;
+		entries.appendChild(name);
+		key.appendChild(entries);
+
+		function interval(start, end, taskId) {
+			const box = document.createElement("div");
+			box.className = taskId ? "gantt-box" : "heft-idle";
+			box.style.left = `${start / makespan * 100}%`;
+			box.style.width = `${(end - start) / makespan * 100}%`;
+			box.dataset.processorId = p.id;
+			box.dataset.start = String(start);
+			box.dataset.end = String(end);
+
+			const entry = document.createElement(taskId ? "button" : "span");
+			entry.textContent = `${taskId || "Idle"} ${heftRange(start, end)}`;
+			if (taskId) {
+				const color = getColorForProcess(taskId);
+				box.style.backgroundColor = color;
+				box.dataset.taskId = taskId;
+				box.textContent = taskId;
+				entry.type = "button";
+				entry.dataset.taskId = taskId;
+				entry.style.setProperty("--task-color", color);
+				entry.setAttribute("aria-controls", "heft-step-explanation");
+				entry.setAttribute("aria-label", `${entry.textContent} on ${p.id}. Show placement.`);
+				entry.addEventListener("click", () => showHeftStep(stepFor.get(taskId)));
+			}
+			track.appendChild(box);
+			entries.appendChild(entry);
+		}
+
+		let cursor = 0;
+		const tasks = result.schedule.filter(s => s.processorId === p.id).sort((a, b) => a.start - b.start);
+		for (const task of tasks) {
+			if (cursor < task.start) interval(cursor, task.start);
+			interval(task.start, task.end, task.taskId);
+			cursor = task.end;
+		}
+		if (cursor < makespan) interval(cursor, makespan);
+	}
+	ganttBox.appendChild(key);
 }
 
 function renderHeftGraph(result) {
@@ -2252,26 +2217,11 @@ function renderHeftGraph(result) {
 	const tasks = result.tasks || [];
 	if (!tasks.length) return;
 
-	// Pre-compute order indices for visualization: rank_u ordering and
-	// actual scheduling order.
-	const rankIndex = {};
-	if (Array.isArray(result.orderedTasks)) {
-		result.orderedTasks.forEach((t, idx) => {
-			if (t && t.id != null) rankIndex[t.id] = idx + 1;
-		});
-	}
-	const scheduleIndex = {};
-	if (Array.isArray(result.decisions)) {
-		result.decisions.forEach((dec, idx) => {
-			if (dec && dec.taskId != null) scheduleIndex[dec.taskId] = idx + 1;
-		});
-	}
-
 	// Compute a simple layered layout: roots on the left, deeper tasks to the right.
-	const tasksById = {};
+	const tasksById = Object.create(null);
 	tasks.forEach(t => { tasksById[t.id] = t; });
 
-	const level = {};
+	const level = Object.create(null);
 	function getLevel(id) {
 		if (level[id] != null) return level[id];
 		const t = tasksById[id];
@@ -2287,147 +2237,141 @@ function renderHeftGraph(result) {
 		return level[id];
 	}
 
-	tasks.forEach(t => getLevel(t.id));
-
-	const groups = {};
-	let maxLevel = 0;
-	tasks.forEach(t => {
-		const lv = level[t.id] || 0;
-		maxLevel = Math.max(maxLevel, lv);
-		if (!groups[lv]) groups[lv] = [];
-		groups[lv].push(t.id);
-	});
-
-	const allGroups = Object.values(groups);
-	const maxCount = allGroups.length ? Math.max(...allGroups.map(g => g.length)) : 1;
-
-	const xSpacing = 180;
-	const ySpacing = 90;
-	const marginX = 60;
-	const marginY = 40;
-	const width = marginX * 2 + maxLevel * xSpacing;
-	const height = marginY * 2 + (maxCount - 1) * ySpacing;
-
-	const nodePos = {};
-	Object.keys(groups).forEach(lvStr => {
-		const lv = parseInt(lvStr, 10);
-		const ids = groups[lv];
-		const offset = (maxCount - ids.length) / 2;
-		ids.forEach((id, idx) => {
-			const row = offset + idx;
-			nodePos[id] = {
-				x: marginX + lv * xSpacing,
-				y: marginY + row * ySpacing
-			};
-		});
-	});
-
 	const svgNS = "http://www.w3.org/2000/svg";
-	const svg = document.createElementNS(svgNS, "svg");
-	svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-	svg.setAttribute("width", String(width));
-	svg.setAttribute("height", String(height));
+	function element(parent, name, attrs = {}) {
+		const el = document.createElementNS(svgNS, name);
+		for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+		parent.appendChild(el);
+		return el;
+	}
 
-	const defs = document.createElementNS(svgNS, "defs");
-	const marker = document.createElementNS(svgNS, "marker");
-	marker.setAttribute("id", "heft-arrow");
-	marker.setAttribute("markerWidth", "8");
-	marker.setAttribute("markerHeight", "8");
-	marker.setAttribute("refX", "6");
-	marker.setAttribute("refY", "3");
-	marker.setAttribute("orient", "auto");
-	const markerPath = document.createElementNS(svgNS, "path");
-	markerPath.setAttribute("d", "M0,0 L6,3 L0,6 Z");
-	markerPath.setAttribute("fill", "#555b68");
-	marker.appendChild(markerPath);
-	defs.appendChild(marker);
-	svg.appendChild(defs);
-
-	// Draw edges (parent -> child)
-	tasks.forEach(t => {
-		(t.parents || []).forEach(pid => {
-			const from = nodePos[pid];
-			const to = nodePos[t.id];
-			if (!from || !to) return;
-			const line = document.createElementNS(svgNS, "line");
-			line.setAttribute("x1", String(from.x));
-			line.setAttribute("y1", String(from.y));
-			line.setAttribute("x2", String(to.x));
-			line.setAttribute("y2", String(to.y));
-			line.setAttribute("class", "heft-edge");
-			line.setAttribute("marker-end", "url(#heft-arrow)");
-			line.dataset.from = pid;
-			line.dataset.to = t.id;
-			svg.appendChild(line);
+	const svg = element(container, "svg");
+	const marker = element(element(svg, "defs"), "marker", {
+		id: "heft-arrow", markerUnits: "userSpaceOnUse", orient: "auto",
+		markerWidth: 10, markerHeight: 10, refX: 10, refY: 5
+	});
+	element(marker, "path", { d: "M0 0 L10 5 L0 10 Z", fill: "#555b68" });
+	const paths = element(svg, "g", { "aria-hidden": "true" });
+	const columns = [];
+	const nodes = Object.create(null);
+	for (const task of tasks) {
+		const {id, weight, parents = []} = task;
+		const rank = heftTime(result.rank[id]);
+		const column = columns[getLevel(id)] ??= { nodes: [], exits: 0, entries: 0 };
+		const g = element(svg, "g", {
+			class: "heft-node", "data-task-id": id, role: "img",
+			"aria-label": `Task ${id}, weight ${weight}, upward rank ${rank}. Parents ${parents.join(", ") || "none"}.`
 		});
-	});
+		const label = element(g, "text", { class: "id", "text-anchor": "middle", "dominant-baseline": "middle" });
+		label.textContent = id;
+		const meta = element(g, "text", { class: "meta", "text-anchor": "middle" });
+		meta.textContent = `w ${weight} · r ${rank}`;
+		nodes[id] = { id, column, g, label, meta, incoming: [], outgoing: [] };
+		column.nodes.push(nodes[id]);
+	}
 
-	// Draw nodes on top of edges
-	tasks.forEach(t => {
-		const pos = nodePos[t.id];
-		if (!pos) return;
-		const g = document.createElementNS(svgNS, "g");
-		g.setAttribute("class", "heft-node");
-		g.dataset.taskId = t.id;
+	// A dependency that skips columns gets its own route above the nodes.
+	// Reserve its two vertical segments in the gaps flanking those columns.
+	const edges = [];
+	const pitch = 12;
+	let top = 0;
+	for (const task of tasks) {
+		for (const pid of task.parents || []) {
+			const from = nodes[pid], to = nodes[task.id];
+			const edge = { from, to };
+			if (level[task.id] > level[pid] + 1) {
+				edge.via = top + 8;
+				top += pitch;
+				edge.exit = ++from.column.exits;
+				edge.entry = ++to.column.entries;
+			}
+			from.outgoing.push(edge);
+			to.incoming.push(edge);
+			edges.push(edge);
+		}
+	}
 
-		const circle = document.createElementNS(svgNS, "circle");
-		circle.setAttribute("cx", String(pos.x));
-		circle.setAttribute("cy", String(pos.y));
-		circle.setAttribute("r", "18");
-		g.appendChild(circle);
+	// Measure the mounted SVG in one pass. Hidden tabs and non-layout DOMs
+	// use a conservative width for the 12px mono font and wide characters.
+	function textWidth(text) {
+		return text.getComputedTextLength?.() ||
+			Array.from(text.textContent).reduce((w, ch) => w + (ch <= "~" ? 8 : 14), 0);
+	}
+	const gap = 44;
+	let width = 0, height = 0;
+	for (const column of columns) {
+		let half = 0;
+		column.height = 0;
+		for (const n of column.nodes) {
+			n.rx = Math.max(18, Math.ceil(textWidth(n.label) / 2) + 8);
+			n.ry = Math.max(18, Math.max(n.incoming.length, n.outgoing.length) * pitch / 2);
+			half = Math.max(half, n.rx + 17, Math.ceil(textWidth(n.meta) / 2) + 8);
+			column.height += 2 * n.ry + 52;
+		}
+		column.left = width + column.entries * pitch;
+		column.x = column.left + half;
+		column.right = column.x + half;
+		width = column.right + column.exits * pitch + gap;
+		height = Math.max(height, column.height);
+	}
+	width -= gap;
+	svg.setAttribute("viewBox", `0 0 ${width} ${height + top}`);
+	svg.setAttribute("width", width);
+	svg.setAttribute("height", height + top);
 
-		const label = document.createElementNS(svgNS, "text");
-		label.setAttribute("class", "id");
-		label.setAttribute("x", String(pos.x));
-		label.setAttribute("y", String(pos.y));
-		label.setAttribute("text-anchor", "middle");
-		label.setAttribute("dominant-baseline", "middle");
-		label.textContent = t.id;
-		g.appendChild(label);
+	for (const column of columns) {
+		let row = top + 17 + (height - column.height) / 2;
+		for (const n of column.nodes) {
+			const { x } = column;
+			const y = n.y = row + n.ry;
+			row += 2 * n.ry + 52;
+			const shape = n.rx === 18 && n.ry === 18
+				? element(n.g, "circle", { cx: x, cy: y, r: 18 })
+				: element(n.g, "rect", { x: x - n.rx, y: y - n.ry, width: 2 * n.rx, height: 2 * n.ry, rx: 18 });
+			n.g.prepend(shape);
+			n.label.setAttribute("x", x);
+			n.label.setAttribute("y", y);
+			n.meta.setAttribute("x", x);
+			n.meta.setAttribute("y", y + n.ry + 17);
+		}
+	}
 
-		const meta = document.createElementNS(svgNS, "text");
-		meta.setAttribute("class", "meta");
-		meta.setAttribute("x", String(pos.x));
-		meta.setAttribute("y", String(pos.y + 26));
-		meta.setAttribute("text-anchor", "middle");
-		let metaText = `w=${t.weight}`;
-		const rIdx = rankIndex[t.id];
-		const sIdx = scheduleIndex[t.id];
-		const tags = [];
-		if (rIdx != null) tags.push(`r${rIdx}`);
-		if (sIdx != null) tags.push(`s${sIdx}`);
-		if (tags.length) metaText += ` • ${tags.join("/")}`;
-		meta.textContent = metaText;
-		g.appendChild(meta);
-
-		svg.appendChild(g);
-	});
-
-	container.appendChild(svg);
+	// Order the ports by the other endpoint so each arrowhead stays distinct.
+	function ports(links, endpoint, key, y) {
+		const targetY = edge => edge.via ?? edge[endpoint].y;
+		links.sort((a, b) => targetY(a) - targetY(b));
+		links.forEach((edge, i) => { edge[key] = y + (i - (links.length - 1) / 2) * pitch; });
+	}
+	for (const n of Object.values(nodes)) {
+		ports(n.incoming, "from", "endY", n.y);
+		ports(n.outgoing, "to", "startY", n.y);
+	}
+	for (const {from, to, startY, endY, via, exit, entry} of edges) {
+		const a = from.column, b = to.column;
+		const startX = a.x + from.rx + 3, endX = b.x - to.rx - 3;
+		// Only change height between columns, clear of both labels and markers.
+		const right = a.right + a.exits * pitch, left = b.left - b.entries * pitch;
+		const mid = (right + left) / 2;
+		const route = via == null
+			? `H ${right} C ${mid} ${startY} ${mid} ${endY} ${left} ${endY}`
+			: `H ${a.right + exit * pitch} V ${via} H ${b.left - entry * pitch} V ${endY}`;
+		element(paths, "path", {
+			class: "heft-edge", "data-from": from.id, "data-to": to.id,
+			d: `M ${startX} ${startY} ${route} H ${endX}`, fill: "none", "marker-end": "url(#heft-arrow)"
+		});
+	}
 }
 
 function highlightHeftTask(taskId) {
 	const ganttBox = document.getElementById("heft-gantt");
 	if (!ganttBox) return;
-	const boxes = ganttBox.querySelectorAll(".gantt-box");
-	boxes.forEach(box => {
-		box.classList.remove("current");
-		if (box.dataset && box.dataset.taskId === String(taskId)) {
-			box.classList.add("current");
-			// Ensure the highlighted HEFT task box is visible inside the
-			// scrollable Gantt container.
-			const container = ganttBox.parentElement;
-			if (container && typeof container.scrollLeft === "number") {
-				const boxRect = box.getBoundingClientRect();
-				const contRect = container.getBoundingClientRect();
-				const boxCenter = (boxRect.left + boxRect.right) / 2;
-				const contCenter = (contRect.left + contRect.right) / 2;
-				container.scrollLeft += boxCenter - contCenter;
-			} else if (box.scrollIntoView) {
-				box.scrollIntoView({ behavior: "auto", block: "nearest", inline: "center" });
-			}
-		}
-	});
+	for (const bar of ganttBox.querySelectorAll(".gantt-box")) {
+		bar.classList.toggle("current", bar.dataset.taskId === taskId);
+	}
+	for (const button of ganttBox.querySelectorAll("button[data-task-id]")) {
+		if (button.dataset.taskId === taskId) button.setAttribute("aria-current", "step");
+		else button.removeAttribute("aria-current");
+	}
 }
 
 function highlightHeftGraphNode(taskId, kind) {
@@ -2466,9 +2410,10 @@ function highlightHeftGraphNode(taskId, kind) {
 	if (target) {
 		target.classList.add("current");
 
-		// Highlight incoming edges for this task
+		// Ranks depend on children. Placement depends on parents.
 		edges.forEach(edge => {
-			if (edge.dataset && edge.dataset.to === String(taskId)) {
+			const endpoint = kind === "rank" ? edge.dataset.from : edge.dataset.to;
+			if (endpoint === String(taskId)) {
 				edge.classList.add("current");
 			}
 		});
@@ -2491,10 +2436,7 @@ function clearHeftGraphHighlight() {
 }
 
 function clearHeftHighlight() {
-	const ganttBox = document.getElementById("heft-gantt");
-	if (!ganttBox) return;
-	const boxes = ganttBox.querySelectorAll(".gantt-box.current");
-	boxes.forEach(box => box.classList.remove("current"));
+	highlightHeftTask(null);
 }
 
 function showHeftStep(index) {
@@ -2512,6 +2454,7 @@ function showHeftStep(index) {
 
 function startHeftSimulation(config) {
 	const result = computeHeftSchedule(config);
+	document.getElementById("heft-dag-input").removeAttribute("aria-invalid");
 	heftStepIndex = 0;
 
 	// During HEFT teaching, also guide the viewer's attention across the
@@ -2565,9 +2508,9 @@ function renderHeftStep() {
 	const rule = document.createElement("div");
 	rule.className = "step-rule";
 	if (step.kind === "rank") {
-		rule.textContent = "HEFT first computes an upward rank for each task: rank_u(i) = avgComp(i) + max_{j in succ(i)} (comm(i,j) + rank_u(j)).";
+		rule.textContent = "Compute ranks from children to parents. Then place tasks in descending rank order.";
 	} else {
-		rule.textContent = "Then HEFT maps tasks onto processors by minimizing the earliest finish time (EFT) for each candidate processor.";
+		rule.textContent = "Wait for every input. On each VM, find the first free interval long enough for the task. Compare finish times using start + weight / speed.";
 	}
 	wrapper.appendChild(rule);
 
@@ -2578,74 +2521,10 @@ function renderHeftStep() {
 
 	const formulaBox = document.createElement("div");
 	formulaBox.className = "step-formula";
-	if (step.kind === "rank" && step.taskId) {
-		const heftResult = heftSimulation.result;
-		const rankVal = heftResult && heftResult.rank ? heftResult.rank[step.taskId] : null;
-		const avg = heftResult && heftResult.avgComp ? heftResult.avgComp[step.taskId] : null;
-		const rankStr = rankVal != null ? rankVal.toFixed(2) : "…";
-		const avgStr = avg != null ? avg.toFixed(2) : "avgComp";
-		formulaBox.innerHTML = `
-			<div class="formula-animate formula-heft-rank">
-				<div class="formula-line" style="animation:formulaLineHighlight 0.5s 0s forwards;">
-					Step 1: rank_u(i) = avgComp(i) + max_{child}(comm(i, child) + rank_u(child))
-				</div>
-				<div class="formula-line" style="animation:formulaLineHighlight 0.5s 0.5s forwards;">
-					Step 2: avgComp(${step.taskId}) ≈ <span class="term-part1">${avgStr}</span>
-				</div>
-				<div class="formula-line" style="animation:formulaLineHighlight 0.5s 1s forwards;">
-					Step 3: rank_u(${step.taskId}) ≈ <span class="term-result">${rankStr}</span>
-				</div>
-			</div>
-		`;
-	} else if (step.kind === "schedule" && step.taskId) {
-		const heftResult = heftSimulation.result;
-		const decisions = heftResult && Array.isArray(heftResult.decisions) ? heftResult.decisions : null;
-		const decObj = decisions ? decisions.find(d => d.taskId === step.taskId) : null;
-		if (decObj && Array.isArray(decObj.options) && decObj.options.length) {
-			let html = `
-				<div class="formula-animate formula-heft-schedule">
-					<div class="formula-line" style="animation:formulaLineHighlight 0.5s 0s forwards;">
-						Step 1: EFT(i, P) = max(available_time(P), parents_ready_on_P) + comp_time(i, P)
-					</div>
-			`;
-			decObj.options.forEach((opt, idx) => {
-				const baseStr = Number.isFinite(opt.start) ? opt.start.toFixed(1) : "base";
-				const compStr = Number.isFinite(opt.compTime) ? opt.compTime.toFixed(1) : "comp";
-				const endStr = Number.isFinite(opt.end) ? opt.end.toFixed(1) : "EFT";
-				const delay = 0.5 * (idx + 1);
-				const chosenMark = opt.processorId === decObj.chosenProcessorId ? " 9 2 chosen" : "";
-				html += `
-					<div class="formula-line" style="animation:formulaLineHighlight 0.5s ${delay}s forwards;">
-						${opt.processorId}: EFT(${step.taskId}, ${opt.processorId}) =
-						<span class="term-part1">${baseStr}</span>
-						+ <span class="term-part2">${compStr}</span>
-						= <span class="term-result">${endStr}</span>${chosenMark}
-					</div>
-				`;
-			});
-			const finalDelay = 0.5 * (decObj.options.length + 1);
-			html += `
-					<div class="formula-line" style="animation:formulaLineHighlight 0.5s ${finalDelay}s forwards;">
-						Step ${decObj.options.length + 2}: HEFT chooses ${decObj.chosenProcessorId} because its EFT is the smallest.
-					</div>
-				</div>
-			`;
-			formulaBox.innerHTML = html;
-		} else {
-			const compTime = step.end - step.start;
-			const compStr = Number.isFinite(compTime) ? compTime.toFixed(1) : "comp";
-			const endStr = Number.isFinite(step.end) ? step.end.toFixed(1) : "EFT";
-			formulaBox.innerHTML = `
-				<div class="formula-animate formula-heft-schedule">
-					EFT(${step.taskId}, ${step.processorId}) =
-					<span class="term-part1">max(available_time(${step.processorId}), parents_ready_on_${step.processorId})</span>
-					+ <span class="term-part2">comp_time(${step.taskId}, ${step.processorId}) = ${compStr}</span>
-					= <span class="term-result">${endStr}</span>
-				</div>
-			`;
-		}
-	} else {
-		formulaBox.textContent = "HEFT alternates between computing rank_u values and choosing processors based on earliest finish time.";
+	for (const text of step.lines) {
+		const line = document.createElement("div");
+		line.textContent = text;
+		formulaBox.appendChild(line);
 	}
 	wrapper.appendChild(formulaBox);
 
@@ -2676,18 +2555,15 @@ function renderHeftStep() {
 			table.appendChild(thead);
 			const tbody = document.createElement("tbody");
 
-			const scheduleByTask = {};
+			const scheduleByTask = Object.create(null);
 			result.schedule.forEach(seg => { scheduleByTask[seg.taskId] = seg; });
 			done.forEach(id => {
 				const seg = scheduleByTask[id];
 				if (!seg) return;
 				const row = document.createElement("tr");
-				row.innerHTML = `
-					<td>${seg.taskId}</td>
-					<td>${seg.processorId}</td>
-					<td>${seg.start.toFixed(1)}</td>
-					<td>${seg.end.toFixed(1)}</td>
-				`;
+				for (const value of [seg.taskId, seg.processorId, heftTime(seg.start), heftTime(seg.end)]) {
+					row.insertCell().textContent = value;
+				}
 				tbody.appendChild(row);
 			});
 			table.appendChild(tbody);
@@ -2762,11 +2638,13 @@ function renderHeftDecisionLog() {
 		row.appendChild(num);
 		row.appendChild(title);
 		container.appendChild(row);
-
-		if (idx === heftStepIndex && row.scrollIntoView) {
-			row.scrollIntoView({ behavior: "auto", block: "nearest", inline: "nearest" });
-		}
 	});
+	// Move only the log, keeping the reader at the activated control.
+	const current = container.querySelector(".current");
+	if (current) {
+		const delta = current.getBoundingClientRect().top - container.getBoundingClientRect().top;
+		container.scrollTop += delta - (container.clientHeight - current.offsetHeight) / 2;
+	}
 }
 
 function heftNextStep() {

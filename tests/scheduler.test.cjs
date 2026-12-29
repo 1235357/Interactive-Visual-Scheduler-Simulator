@@ -32,6 +32,221 @@ async function lab(t, {saved, blocked, path = ''} = {}) {
     order:() => list('#order-slots li').map(li => li.firstChild.data)};
 }
 
+const gapDag = 'A 12\nB 12 A\nC 9 A\nH 6 A\nD 5';
+
+test('the editable HEFT example shows how one added dependency closes a gap', async t => {
+  const {w, $, list} = await lab(t);
+  $('#choose-heft').click();
+  const input = $('#heft-dag-input');
+  assert.equal(input.value, gapDag);
+  assert.equal($('#heft-graph').tabIndex, 0);
+  const run = $('[onclick="runHeftCustom()"]');
+  run.click();
+  assert.match($('#heft-info').textContent, /22 time units/);
+  assert.deepEqual(list('#heft-gantt .gantt-box[data-processor-id="VM1"]').map(e => e.dataset.taskId), ['D','C']);
+  const d = $('#heft-gantt button[data-task-id="D"]');
+  d.click();
+  assert.match($('#heft-step-explanation').textContent, /before C starts at 12/);
+  assert.match($('#heft-step-explanation').textContent, /20 \+ 5\/1\.2 ≈ 24\.17/);
+  assert.equal($('#heft-graph .heft-node.current').dataset.taskId, 'D');
+  input.value += ' A';
+  run.click();
+  assert.match($('#heft-info').textContent, /24\.17 time units/);
+  const after = $('#heft-gantt .gantt-box[data-task-id="D"]');
+  assert.equal(after.dataset.processorId, 'VM3');
+  assert.equal(+after.dataset.start, 20);
+  w.runHeftExample();
+  assert.equal(input.value, gapDag + ' A');
+  assert.equal(list('#heft-gantt button').length, 6);
+});
+
+// Each straight segment or cubic lies inside its endpoints' and control points'
+// bounding box. Check those bounds against the actual nodes and caption rows.
+function checkHeftEdges($, list, count) {
+  const svg = $('#heft-graph svg');
+  const boxes = [];
+  for (const node of list('.heft-node')) {
+    const shape = node.firstElementChild, meta = node.querySelector('.meta');
+    const x = +meta.getAttribute('x'), y = +node.querySelector('.id').getAttribute('y');
+    const rx = +shape.getAttribute('r') || +shape.getAttribute('width') / 2;
+    const ry = +shape.getAttribute('r') || +shape.getAttribute('height') / 2;
+    const half = (meta.getComputedTextLength?.() || 8 * meta.textContent.length) / 2;
+    const baseline = +meta.getAttribute('y');
+    boxes.push([x - rx, y - ry, x + rx, y + ry], [x - half, baseline - 12, x + half, baseline + 4]);
+  }
+  for (const [l, t, r, b] of boxes) {
+    assert.ok(l > 0 && t > 0 && r < +svg.getAttribute('width') && b < +svg.getAttribute('height'));
+  }
+  const edges = list('.heft-edge');
+  assert.equal(edges.length, count);
+  const marker = $('#heft-arrow');
+  assert.equal(marker.getAttribute('markerUnits'), 'userSpaceOnUse');
+  const tips = new Map();
+  for (const edge of edges) {
+    assert.equal(edge.getAttribute('marker-end'), 'url(#heft-arrow)');
+    const commands = edge.getAttribute('d').match(/[MHVC][^MHVC]+/g);
+    const coords = cmd => cmd.slice(1).trim().split(/\s+/).map(Number);
+    let [x, y] = coords(commands.shift());
+    for (const cmd of commands) {
+      const [a,b,c,d,e,f] = coords(cmd);
+      const xs = cmd[0] === 'C' ? [x,a,c,e] : [x, cmd[0] === 'H' ? a : x];
+      const ys = cmd[0] === 'C' ? [y,b,d,f] : [y, cmd[0] === 'V' ? a : y];
+      for (const [l, t, r, bottom] of boxes) {
+        assert.ok(Math.max(...xs) < l || Math.min(...xs) > r ||
+          Math.max(...ys) < t || Math.min(...ys) > bottom, edge.outerHTML);
+      }
+      if (cmd === commands.at(-1)) assert.ok(cmd[0] === 'H' && a - x >= +marker.getAttribute('markerWidth'));
+      x = xs.at(-1);
+      y = ys.at(-1);
+    }
+    const arrivals = tips.get(edge.dataset.to) || [];
+    assert.ok(arrivals.every(other => Math.abs(y - other) > +marker.getAttribute('markerHeight')));
+    tips.set(edge.dataset.to, [...arrivals, y]);
+  }
+}
+
+test('HEFT arrows clear the weight and rank captions on both built-in diagrams', async t => {
+  const {w, $, list} = await lab(t);
+  $('#choose-heft').click();
+  w.runHeftCustom();
+  assert.equal($('.heft-node[data-task-id="A"] .meta').textContent, 'w 12 · r 30');
+  checkHeftEdges($, list, 3);
+  w.runHeftExample();
+  checkHeftEdges($, list, 7);
+});
+
+test('HEFT separates skip-level arrows, including long task names and multiple parents', async t => {
+  const {w, $, list} = await lab(t);
+  const run = dag => {
+    $('#heft-dag-input').value = dag;
+    w.runHeftCustom();
+  };
+  run('A 6\nB 6 A\nC 6 B');
+  assert.match($('#heft-info').textContent, /15 time units/);
+  checkHeftEdges($, list, 2);
+  for (const id of ['C', 'CUSTOMER_ORDER_IMPORT_FINAL']) {
+    run('A 6\nB 6 A\n' + id + ' 6 A,B');
+    assert.match($('#heft-info').textContent, /15 time units/);
+    checkHeftEdges($, list, 3);
+    const last = list('.heft-node').at(-1);
+    assert.equal(last.querySelector('.id').textContent, id);
+    assert.match(last.getAttribute('aria-label'), /Parents A, B/);
+    if (id !== 'C') assert.ok(+last.querySelector('rect').getAttribute('width') >= 8 * id.length);
+    list('#heft-gantt button').find(button => button.dataset.taskId === id).click();
+    assert.deepEqual(list('.heft-edge.current').map(e => e.dataset.from), ['A', 'B']);
+    w.highlightHeftGraphNode('A', 'rank');
+    assert.deepEqual(list('.heft-edge.current').map(e => e.dataset.to), ['B', id]);
+  }
+  // Emulate a wide font and four incoming arrows, three of them skipping layers.
+  w.SVGElement.prototype.getComputedTextLength = function () { return this.textContent.length * 11; };
+  run('A 6\nB 6 A\nC 6 B\nD 6 C\nE 123456.75 A,B,C,D');
+  checkHeftEdges($, list, 7);
+});
+
+test('HEFT compares insertion windows after rank and data readiness, even before an earlier decision', async t => {
+  const {w, $} = await lab(t);
+  $('#heft-dag-input').value = gapDag;
+  const result = w.computeHeftSchedule(w.parseHeftDagInput());
+  const {rank, decisions, schedule} = result;
+  assert.deepEqual(Array.from(decisions, d => d.taskId), ['A','B','C','H','D']);
+  assert.equal(rank.A, 30);
+  assert.equal(rank.C, 10.5);
+  assert.deepEqual(Array.from(schedule, s => [s.taskId,s.processorId,s.start,s.end]), [
+    ['A','VM3',0,10], ['B','VM3',10,20], ['C','VM1',12,21], ['H','VM2',12,22], ['D','VM1',0,5]
+  ]);
+  assert.equal(Math.max(...schedule.map(s => s.end)), 22);
+  const last = decisions.at(-1);
+  assert.deepEqual(Array.from(last.options, o => [o.start,o.end]), [[0,5],[0,5/0.6],[20,20+5/1.2]]);
+  const steps = w.buildHeftSteps(result);
+  assert.ok(steps.findIndex(s => s.taskId === 'C') < steps.findIndex(s => s.taskId === 'A'));
+  assert.match(steps.at(-1).text, /before C/);
+});
+
+test('HEFT accepts exact fits between jobs and skips gaps shorter than the computation', async t => {
+  const {w, $} = await lab(t);
+  for (const [weight,expected] of [[3,9],[3.1,21]]) {
+    $('#heft-dag-input').value = gapDag + '\nE 4\nF 4\nG ' + weight;
+    const {decisions} = w.computeHeftSchedule(w.parseHeftDagInput());
+    const option = decisions.find(d => d.taskId === 'G').options.find(o => o.processorId === 'VM1');
+    assert.equal(option.start, expected);
+    assert.equal(option.end, expected + weight);
+  }
+});
+
+test('HEFT waits for every input and charges transfer only across processors', async t => {
+  const {w, $} = await lab(t);
+  $('#heft-dag-input').value = 'A 12\nB 12 A\nC 9 A\nX 2 B, C';
+  const result = w.computeHeftSchedule(w.parseHeftDagInput());
+  const x = result.decisions.find(d => d.taskId === 'X');
+  assert.deepEqual(Array.from(x.options, o => [o.processorId,o.start,o.compTime]), [
+    ['VM1',22,2], ['VM2',23,2/0.6], ['VM3',23,2/1.2]
+  ]);
+  assert.deepEqual(Array.from(x.options[0].parentImpacts, i => [i.parentId,i.comm,i.readyTime]),
+    [['B',2,22], ['C',0,21]]);
+  assert.equal(x.chosenProcessorId, 'VM1');
+});
+
+test('HEFT draws every task and idle interval on the same makespan and offers a keyboard time key', async t => {
+  const {w, $, list} = await lab(t);
+  const css = w.document.createElement('style');
+  css.textContent = source('style_new.css');
+  w.document.head.appendChild(css);
+  $('#choose-heft').click();
+  $('#heft-dag-input').value = 'A 12\nB 12 A\nC 9 A';
+  w.runHeftCustom();
+  const c = $('#heft-gantt .gantt-box[data-task-id="C"]');
+  assert.equal(w.getComputedStyle(c).position, 'absolute');
+  assert.equal(w.getComputedStyle(c.parentElement).position, 'relative');
+  assert.match(w.getComputedStyle(c).minWidth, /^0(px)?$/);
+  assert.deepEqual(list('.heft-axis span').map(t => t.textContent), ['0', '10.5', '21']);
+  assert.ok(Math.abs(parseFloat(c.style.left) - 12/21*100) < 1e-6);
+  assert.ok(Math.abs(parseFloat(c.style.width) - 9/21*100) < 1e-6);
+  assert.deepEqual(list('#heft-gantt .heft-idle').map(el => [el.dataset.processorId,+el.dataset.start,+el.dataset.end]),
+    [['VM1',0,12], ['VM2',0,21], ['VM3',20,21]]);
+  for (const track of list('.heft-row-track')) {
+    let cursor = 0;
+    for (const segment of track.children) {
+      assert.ok(Math.abs(parseFloat(segment.style.left) - cursor) < 1e-6);
+      cursor += parseFloat(segment.style.width);
+    }
+    assert.ok(Math.abs(cursor - 100) < 1e-6);
+  }
+  const key = $('#heft-gantt button[data-task-id="C"]');
+  assert.match(key.textContent, /C\s+12–21/);
+  key.focus();
+  key.click();
+  assert.equal(w.document.activeElement, key);
+  assert.equal(key.getAttribute('aria-current'), 'step');
+  assert.ok(c.classList.contains('current'));
+  assert.match($('#heft-step-explanation').textContent, /Place C on VM1/);
+  assert.doesNotMatch($('#heft-step-explanation').textContent, /available_time/);
+  w.showHeftStep(0);
+  assert.equal($('#heft-gantt [aria-current]'), null);
+});
+
+test('HEFT keeps a fractional job visible in the key and accepts decimal boundary fits', async t => {
+  const {w, $} = await lab(t);
+  $('#heft-dag-input').value = 'A 0.0012';
+  w.runHeftCustom();
+  assert.equal($('#heft-gantt button').textContent, 'A 0–0.001');
+  const slot = w.findHeftWindow([{taskId:'B',start:0.3,end:2}], 0.1, 0.2);
+  assert.equal(slot.start, 0.1);
+  assert.equal(slot.end, 0.3);
+});
+
+test('HEFT flags an invalid DAG instead of scheduling incomplete dependencies or retaining stale bars', async t => {
+  const {w, $} = await lab(t);
+  for (const [dag,problem] of [['A 1 B',/unknown/i], ['A 1\nA 2',/duplicate/i],
+    ['A 1 B\nB 1 A',/cycle/i], ['A 0',/weight/i]]) {
+    w.runHeftExample();
+    $('#heft-dag-input').value = dag;
+    w.runHeftCustom();
+    assert.match($('#heft-info').textContent, problem);
+    assert.equal($('#heft-gantt .gantt-box'), null);
+    assert.equal($('#heft-graph svg'), null);
+  }
+});
+
 test('the first different dispatch agrees with the full six-rule comparison', async t => {
   const {w, $, list, time, order} = await lab(t);
   assert.equal($('#process-count').textContent, '4 processes');

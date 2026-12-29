@@ -426,32 +426,38 @@
             <div class="heft-layout">
                 <section class="card card-elevated">
                     <div class="card-header">
-                        <h2>HEFT Scheduling for Cloud/Distributed Systems</h2>
-                        <p class="card-subtitle">Heterogeneous Earliest Finish Time for DAG task scheduling</p>
+                        <h2>HEFT scheduling across three VMs</h2>
+                        <p class="card-subtitle">Heterogeneous Earliest Finish Time compares how soon each VM can finish a task. VM1, VM2 and VM3 process 1, 0.6 and 1.2 units of work per time unit. A transfer between VMs takes 2 time units.</p>
+                    </div>
+                    <div class="form-group">
+                        <label for="heft-dag-input">Custom DAG · task ID, weight and optional parents</label>
+                        <textarea id="heft-dag-input" class="input-field" rows="5" spellcheck="false" aria-describedby="heft-dag-help" aria-errormessage="heft-info">A 12
+B 12 A
+C 9 A
+H 6 A
+D 5</textarea>
+                        <p id="heft-dag-help" class="card-subtitle">Enter one task per line. Separate multiple parents with commas. In the five-task example, D ranks last. Can it start at zero? Run the DAG, then change only the last line to <code>D 5 A</code> and run it again.</p>
                     </div>
                     <div class="button-group">
-                        <button onclick="runHeftExample()" class="btn-primary" type="button">Run HEFT Example</button>
-                        <button onclick="runHeftCustom()" class="btn-secondary" type="button">Use Custom DAG</button>
+                        <button onclick="runHeftCustom()" class="btn-primary" type="button">Use Custom DAG</button>
+                        <button onclick="runHeftExample()" class="btn-secondary" type="button">Run HEFT Example (6 tasks)</button>
                         <button onclick="heftNextStep()" class="btn-secondary" type="button">Next Step</button>
                     </div>
-                    <div class="form-group" style="margin-top: 16px;">
-                        <label for="heft-dag-input">Custom DAG Definition (format: TaskID Weight Parent1,Parent2...)</label>
-                        <textarea id="heft-dag-input" class="input-field" placeholder="T1 10&#10;T2 18 T1&#10;T3 12 T1&#10;T4 14 T2,T3&#10;T5 10 T3&#10;T6 8 T4,T5"></textarea>
-                    </div>
-                    <div id="heft-info" class="info-box"></div>
+                    <div id="heft-info" class="info-box" role="status"></div>
                 </section>
 
                 <section class="card card-elevated">
                     <div class="card-header">
                         <h2>HEFT Task Graph (DAG)</h2>
-                        <p class="card-subtitle">Nodes are tasks, arrows show dependencies</p>
+                        <p class="card-subtitle">Arrows run from parent to child. Each task shows its weight (w) and upward rank (r).</p>
                     </div>
-                    <div id="heft-graph" class="heft-graph"></div>
+                    <div id="heft-graph" class="heft-graph" role="region" tabindex="0" aria-label="Task dependencies and ranks"></div>
                 </section>
 
                 <section class="card card-elevated">
                     <div class="card-header">
-                        <h2>HEFT Gantt Chart (Multi-Processor)</h2>
+                        <h2>HEFT Gantt chart</h2>
+                        <p class="card-subtitle">All VMs share one time axis. Stripes show idle time. Select a task below the chart to see how HEFT placed it.</p>
                     </div>
                     <div class="gantt-container" role="region" tabindex="0" aria-label="HEFT timeline">
                         <div id="heft-gantt" class="heft-timeline"></div>
@@ -462,7 +468,7 @@
                     <div class="card-header">
                         <h2>HEFT Step Explanation</h2>
                     </div>
-                    <div id="heft-step-explanation" class="explanation-content">
+                    <div id="heft-step-explanation" class="explanation-content" aria-live="polite">
                         <p>Run a HEFT schedule to see rank_u computation and processor selection</p>
                     </div>
                 </section>
@@ -471,7 +477,7 @@
                     <div class="card-header">
                         <h2>HEFT Decision Log</h2>
                     </div>
-                    <div id="heft-decision-log" class="decision-log-container"></div>
+                    <div id="heft-decision-log" class="decision-log-container" tabindex="0" role="region" aria-label="HEFT decision log"></div>
                 </section>
             </div>
         </div>

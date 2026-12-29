@@ -1661,35 +1661,130 @@ button:disabled {
    display: none;
 }
 
+.heft-layout .card {
+   margin-bottom: 0;
+   overflow-wrap: anywhere;
+}
+
+#heft-dag-help { margin-bottom: 12px; }
+
 .heft-timeline {
-   display: flex;
-   flex-direction: column;
+   --lane-label: 3rem;
+   display: grid;
+   grid-template-columns: minmax(0, 1fr);
    gap: var(--space-sm);
+   font: 13px/1.5 var(--font-mono);
+   font-variant-numeric: tabular-nums;
+}
+
+.heft-axis {
+   position: relative;
+   display: flex;
+   justify-content: space-between;
+   margin-left: var(--lane-label);
+   color: var(--muted);
+}
+
+.heft-axis span:nth-child(2) {
+   position: absolute;
+   left: 50%;
+   transform: translateX(-50%);
 }
 
 .heft-row {
-   display: flex;
+   display: grid;
+   grid-template-columns: var(--lane-label) minmax(0, 1fr);
    align-items: center;
-   gap: var(--space-md);
-   min-width: 0;
-   max-width: 100%;
 }
 
-.heft-row-label {
-   min-width: 84px;
-   font-family: var(--font-mono);
+.heft-row-label,
+.heft-key-row strong {
    font-weight: 700;
    color: var(--ink);
-   font-size: 13.5px;
-   flex-shrink: 0;
 }
 
 .heft-row-track {
-   flex: 1;
+   position: relative;
+   height: 40px;
+   background: var(--sheet);
+   border-radius: var(--radius-sm);
+   box-shadow: 0 0 0 1px var(--line);
+}
+
+/* A short task cannot widen its interval. Labels remain available in the key. */
+.heft-row-track .gantt-box,
+.heft-idle {
+   position: absolute;
+   top: 0;
+   height: 100%;
+   display: block;
    min-width: 0;
+   padding: 0;
+   border: 0;
+   border-radius: 3px;
+   overflow: hidden;
+   white-space: nowrap;
+   text-overflow: ellipsis;
+   text-align: center;
+   line-height: 40px;
+   animation: none;
+}
+
+.heft-idle {
+   background: repeating-linear-gradient(135deg, var(--surface-2) 0 3px, var(--sheet) 3px 8px);
+}
+
+.heft-key {
+   display: grid;
+   grid-template-columns: minmax(0, 1fr);
+   gap: 6px;
+   padding-top: 10px;
+   margin-top: 6px;
+   border-top: 1px solid var(--line);
+}
+
+.heft-key-row {
    display: flex;
-   gap: 3px;
-   min-height: 44px;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 6px;
+}
+
+.heft-key-row strong {
+   width: calc(var(--lane-label) - 6px);
+}
+
+.heft-key-row span {
+   color: var(--muted);
+}
+
+.heft-key-row button {
+   font: inherit;
+   font-weight: 600;
+   color: var(--ink);
+   padding: 6px 9px;
+   border: 1px solid var(--line);
+   border-left: 4px solid var(--task-color);
+   border-radius: var(--radius-sm);
+   background: var(--sheet);
+}
+
+.heft-key-row button:is(:hover, [aria-current]) {
+   color: var(--blue);
+   background: var(--blue-wash);
+   box-shadow: 0 0 0 1px var(--blue);
+}
+
+#heft-step-explanation .step-formula div + div {
+   border-top: 1px solid var(--line);
+   padding-top: 6px;
+   margin-top: 6px;
+}
+
+@media (max-width: 480px) {
+   .heft-layout :is(.gantt-container, .heft-graph, .metrics-so-far) { padding: 10px; }
+   .heft-layout .metrics-so-far-table :is(td, th) { padding: 4px; }
+   .heft-timeline { --lane-label: 2.55rem; }
 }
 
 .heft-graph {
@@ -1698,20 +1793,29 @@ button:disabled {
    border: 1px solid var(--line);
    border-radius: var(--radius);
    padding: var(--space-md);
-   min-height: 220px;
+   min-height: 104px;
    max-height: 340px;
    max-width: 100%;
    min-width: 0;
    overflow: auto;
 }
 
+.heft-graph:empty {
+   display: grid;
+   place-items: center;
+}
+.heft-graph:empty::before {
+   content: "Run an example or enter tasks to see their dependencies.";
+   color: var(--muted);
+   text-align: center;
+   font-size: .92rem;
+}
 .heft-graph svg {
-   width: 100%;
-   height: 100%;
-   min-height: 200px;
+   display: block;
+   margin: auto;
 }
 
-.heft-node circle {
+.heft-node :is(circle, rect) {
    fill: var(--slate);
    stroke: var(--elevated);
    stroke-width: 2;
@@ -1727,24 +1831,25 @@ button:disabled {
 .heft-node text.meta {
    fill: var(--muted);
    font-family: var(--font-mono);
-   font-size: 10.5px;
+   font-size: 12px;
 }
 
-.heft-node.rank circle {
+.heft-node.rank :is(circle, rect) {
    fill: var(--prussian);
 }
 
-.heft-node.schedule circle {
+.heft-node.schedule :is(circle, rect) {
    fill: var(--celadon);
 }
 
-.heft-node.current circle {
+.heft-node.current :is(circle, rect) {
    stroke: var(--brass);
    stroke-width: 3.5;
 }
 
 .heft-edge {
-   stroke: var(--line-strong);
+   stroke: var(--muted);
+   stroke-linejoin: round;
    stroke-width: 2;
 }
 
